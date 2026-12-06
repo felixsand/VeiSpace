@@ -1,44 +1,44 @@
-# VeiSpace — Architecture review disposition and v0.2 change record
+# VeiSpace — Architecture review disposition and v0.3 change record
 
-Date: 2026-12-06. Supersedes conflicting v0.1.1 wording. Original ADR numbers remain stable; changed ADRs are marked or explicitly qualified in the register. This is a revised architecture baseline, not a frozen wire protocol or audited implementation.
+Baseline v0.3.0 supersedes v0.2.0. All 51 ADR identifiers remain stable. This record distinguishes approved changes, interpretation of broad simplification feedback, and proposed implementation choices. No protocol freeze or validated dependency build is claimed.
 
-## Approved revisions
+## Retained v0.2 decisions
 
-| Change | Adopted policy | ADRs / affected areas |
+One Owner and one designated Space administrative device, explicit planned transfers and root-authorized emergency takeover; ordinary devices retain content access only. Veilid is the sole networking/data plane, with temporary asynchronous storage, mandatory full replication and 5 MiB hard attachment ceiling. Mandatory causal local history pruning and retirement of obsolete DHT records from initial replication, independent user-managed backup destinations, Flutter-first feature delivery and cross-platform compatibility remain.
+
+## v0.3 approved directions
+
+| Review topic | Disposition | Affected ADRs |
 |---|---|---|
-| R01 / R04: simplify authority | Exactly one Owner user and one administrative device per Space. Sequential signed revisions; planned device and ownership transfers; root-authorized emergency takeover. No automatic surviving Owner. | 2–4, 10–12, 18, 20, 27–30, 32 |
-| R08: no secondary data plane | Veilid alone for both DHT exchange and direct peer optimization. No separate storage-peer service, permanent backup expectation or mandatory backend. Portable encrypted backups may be stored outside Veilid by user/app. | 5, 13, 15, 31, 34, 36 |
-| R10: full replication retained | All live content on every eligible device; no selective replication. Attachment maximum 5 MiB original bytes; apps may set lower limits. Other existing limits remain provisional. | 7, 8, 34, 45 |
-| R12: mandatory history pruning | Implement causal checkpointing, actual local logical storage reclamation and obsolete DHT retirement in initial replication. Retain the 30-day operational horizon, safe causal dependencies and pending work; no permanent erasure promise. | 1, 14, 18, 36, 46 |
-| SDK delivery | First feature-complete SDK is Flutter, native and web; one Rust implementation. Preserve compatibility and smoke tests for Swift, Kotlin, TypeScript and native/WASM; broader wrappers follow. | 21, 51 |
+| Section 3: cryptography | Veilid-native application-layer cryptography initially; no separate hybrid PQ implementation. Review migration when Veilid supports PQ. Initial releases classical, not quantum resistant. | 9,10,28,32 |
+| Section 6.2: backup | Existing archive library, no VeiSpace encryption/password/KDF. Storage security user/application responsibility. | 5,15,17,31 |
+| Section 6.3: Flutter | Prefer Flutter Rust Bridge for generated Dart native/web bindings, same Rust core. | 51 |
+| Section 7: auxiliary features | Defer presence and direct content transfer, basic metadata and references, simplified status, one targeted revocation policy, Veilid defaults/lifecycle, threshold compression, reuse upstream testing. | 15,16,24–26,29,35,37,42,44,47,49 |
+| Section 8: identity and recovery | One designated identity admin device, sequential registry, explicit transfer and root reset; archive/device-based recovery, no automatic network-based recovery record directory. | 4,5,19,28–31 |
 
-## Practical implications of single-device authority
+The section 7 and 8 approvals were broad; the concrete choices in the table are the working interpretation. Identity administration and Space administration are independent designations and need not be held by the same device. Ordinary devices can initiate a link request, not approve it. A recovery phrase can restore identity authority but does not restore membership discovery, keys or content by itself. A standard archive excludes the root seed and reusable private device/writer keys; this is a conservative implementation decision. Archives can contain plaintext and necessary Space keys, so exposure has real confidentiality consequences. No backup encryption is implemented in VeiSpace.
 
-An Owner can have several approved devices. All have normal content rights; only the designated device has Space administration rights. Ordinary collaboration continues when the admin device is offline. Other devices cannot issue invitations, membership revisions or epoch rotations on its behalf. A designated admin can transfer that capability, or transfer ownership to a successor user/device. The current Owner's root recovery authority can recover a lost admin, subject to validated ownership continuity. Revoking the admin never implicitly promotes another device. A known revoked key requiring rotation can pause affected publication until rekey; local edits remain available. This is an intentional availability/security trade-off. Emergency recovery, transfers, or a compromised admin can still cause conflicting histories. No globally current state or irrevocable disclosure guarantee exists.
+## Implementation preferences, subject to evidence
 
-## Review recommendations still open or not adopted
-
-| Review ID | Status / next action |
+| Item | Preferred approach / boundary |
 |---|---|
-| R02 | Open: stable identity and writer discovery remains G3; validate early in implementation. |
-| R03 | Open: authenticated Loro operation provenance and checkpoint trust remain G2/G5 design gates. |
-| R05 | Open: investigate established cryptographic constructions and relevant research; no new dependency or change to approved hybrid policy. |
-| R06 | Partially adopted: explicit Space admin capability separated from ordinary collaboration. Separate identity-device delegation policy remains unchanged; further restrictions require approval. |
-| R07 | Open: root compromise and identity migration; phrase-based takeover is not a solution to root compromise. |
-| R09 | Open: logical object identity is already separate from locators; transport-independent fragmentation changes require approval. |
-| R11 | Open: PQ rollout and exact suite remain G1; no downgrade or removal of approved hybrid requirements. |
-| R13 | Open: historical key exposure and recovery protection; current policy retained, safe key pruning required. |
-| R14 | Open: platform security and durability limits require validation and clear SDK documentation. |
-| R15 | Open: community governance and public RFC model; lightweight internal boundaries retained. |
-| R16 | Partially adopted: Flutter-first and mandatory pruning sequencing; further roadmap or release-scope changes require approval. |
+| S01–S04 | Native Veilid DHT transactions where supported and appropriate, DFLT records, watch/flush/deferred writes/inspection/rehydration, TableStore and ProtectedStore. Validate exact pinned APIs, transaction guarantees and deferred-write handling. Do not equate transport finality with authority. |
+| S05 | Veilid cryptographic services only where suitable; a missing reviewed key-envelope/KDF capability is a design gate, not permission to invent one. |
+| S06–S07 | Native Loro import/export, frontiers, shallow snapshots and subscriptions. Candidate Loro Space catalog for non-security metadata, subject to authenticated lifecycle validation. |
+| S08 | Flat bounded manifests, opaque immutable objects, fixed chunks, whole-object reuse only; hierarchical manifests only if validated limits require them. |
+| S09 | Standard TAR archive (`tar` candidate); safe bounded restore and external security. |
+| S10 | Flutter Rust Bridge preferred; exact version and browser compatibility pending. |
+| S11–S15 | Adopt defaults and simpler identity/recovery/auxiliary scope as above; use upstream test facilities where suitable. |
 
-Separate storage peers and selective attachment replication were specifically declined. Single-administrator authority reduces routine multiwriter conflicts; it does not eliminate the need for a reviewed transition state machine, recovery bootstrap, authenticated key distribution or causal content validation. The remaining review recommendations are not silently approved by this revision.
+These implementation choices implement the user's simplification direction; exact dependencies and record layouts are not frozen or separately verified. Prefer upstream mechanisms over duplicate implementations. Keep thin application-specific code for signed authorization, current epoch selection, Loro actor/snapshot provenance, causal checkpoints, durable publication intent, discovery, dependency fetching, ACKs and safe archive restore.
 
-## Implementation gates affected
+## Remaining review/design gates
 
-- G2: validate sequential revisions, transfer/acceptance, fresh recovery generation, identity revocation, fork/recovery precedence, stale-prefix handling and CRDT provenance. Do not select an arbitrary winner for conflicting signed histories. Proposed fail-closed behavior is recorded pending exact design review.
-- G3/G4: demonstrate dynamic discovery and phrase-only recovery with original device absent, including admin transfer and revocation. Specify targeted invitation preauthorization without requiring admin online at redemption; never let a recipient mint arbitrary admin revisions. Backup files are separate from network retention.
-- G5: validate Loro shallow snapshots and causal pruning, checkpoint/ACK policy, local reclamation and DHT retirement; measure storage pressure. Do not silently drop unsubmitted work or live dependencies. Define bounded behavior when safe pruning is temporarily impossible.
-- G0/G6/G7: keep platform compatibility evidence; feature-complete Flutter-first release requires applicable tests, reviewed protocol and security gates, no unsupported parity claims.
+- Stable writer discovery for active synchronization and archive/device bootstrap remains open; phrase-only network discovery removed.
+- Single identity and Space admin models still require exceptional fork, clone, recovery, transfer and rekey rules. Root reset must not reverse transferred ownership.
+- Authenticated Loro actor/snapshot provenance and mandatory safe pruning remain essential.
+- Exact classical suite, native key-envelope composition, identity derivation and future PQ migration need review. No initial quantum-safe claim.
+- Platform storage and native DHT transaction/deferred queue semantics require real tests; no global finality or guaranteed persistence.
+- Root compromise and identity migration, history key minimization, upstream/community governance and license compliance remain open. No secondary data plane, selective replication, permanent DHT backup or mandatory hosted service.
 
-Proposed implementation details (generation encoding, successor proof, rekey pending API, checkpoint policy and CDDL) remain provisional. This review record adds no new architecture decisions beyond the approved changes and their explicit consequences.
+See G0–G7 and the conformance backlog. A release must not claim security or interoperability without evidence.

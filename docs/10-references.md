@@ -11,16 +11,21 @@ Checked 2026-12-06 where noted. Links to moving documentation are not dependency
 | R5 | [Loro Rust API](https://docs.rs/loro/latest/loro/index.html), [Loro repository](https://github.com/loro-dev/loro) | Version vectors/frontiers, incremental export/import, snapshots and shallow snapshots; MIT license; checked |
 | R6 | [RFC 8949: CBOR](https://www.rfc-editor.org/rfc/rfc8949.html) | Binary format and deterministic encoding requirements |
 | R7 | [RFC 8610: CDDL](https://www.rfc-editor.org/rfc/rfc8610.html) | Schema notation; not a substitute for semantic validation |
-| R8 | [NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) | ML-KEM standard and current errata notes; checked |
-| R9 | [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) | ML-DSA standard and current errata notes; checked |
+| R8 | [NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) | Future PQ migration reference only; not initial dependency |
+| R9 | [NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) | Future PQ migration reference only; not initial dependency |
 | R10 | [UniFFI foreign language bindings](https://mozilla.github.io/uniffi-rs/latest/tutorial/foreign_language_bindings.html) | Swift and Kotlin code generation; checked |
 | R11 | [wasm-bindgen guide](https://rustwasm.github.io/wasm-bindgen/) | Proposed Rust-WASM to JS binding mechanism |
 | R12 | [Flutter Rust Bridge package API](https://pub.dev/documentation/flutter_rust_bridge/latest/) | Native and web bridge support, async and streams; checked; exact build modes need validation |
 | R13 | [Flutter WASM support](https://docs.flutter.dev/platform-integration/web/wasm), [Flutter supported platforms](https://docs.flutter.dev/reference/supported-platforms) | Browser-specific Dart WASM and JS fallback considerations; checked |
 | R14 | [RFC 8878: Zstandard](https://www.rfc-editor.org/rfc/rfc8878.html) | Lossless compression format candidate |
-| R15 | [RFC 9106: Argon2](https://www.rfc-editor.org/rfc/rfc9106.html), [RFC 5869: HKDF](https://www.rfc-editor.org/rfc/rfc5869.html) | Backup KDF and key derivation candidates; concrete parameters/transcript pending |
+| R15 | [RFC 5869: HKDF](https://www.rfc-editor.org/rfc/rfc5869.html) | Key derivation reference only; prefer reviewed native Veilid mechanism, no backup KDF |
 | R16 | [Veilid license](https://gitlab.com/veilid/veilid/-/blob/main/LICENSE) | Upstream project identifies MPL 2.0; checked; verify exact pinned source and dependency notices |
 | R17 | [Veilid core Rust API](https://docs.rs/veilid-core/latest/veilid_core/index.html), [Veilid RPC protocol](https://veilid.com/documentation/rpc/) | Mobile/desktop/browser WASM, DHT eventual updates and routing; checked |
+
+| R18 | [Veilid RoutingContext](https://docs.rs/veilid-core/latest/veilid_core/struct.RoutingContext.html), [Veilid DHTTransaction](https://docs.rs/veilid-core/latest/veilid_core/struct.DHTTransaction.html) | Candidate native DHT watch, flush, transaction, inspection and write APIs; verify exact pinned behavior |
+| R19 | [Veilid Core features](https://docs.rs/crate/veilid-core/latest/features), [Veilid ProtectedStore](https://docs.rs/veilid-core/latest/veilid_core/struct.ProtectedStore.html) | Candidate crypto, native secret storage, mock/virtual network features; no claim of usable PQ feature |
+| R20 | [Rust tar](https://docs.rs/tar/), [minicbor](https://docs.rs/minicbor/), [bip39](https://docs.rs/bip39/) | Candidate established archive, CBOR and mnemonic implementations; pin and validate supported targets |
+| R21 | [Flutter Rust Bridge](https://cjycode.com/flutter_rust_bridge/), [tracing](https://docs.rs/tracing/), [proptest](https://docs.rs/proptest/) | Generated native/web binding, local diagnostics and property tests; verify versions |
 
 ## Distribution consideration
 

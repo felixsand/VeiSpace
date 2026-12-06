@@ -49,28 +49,28 @@ This layout is not mandated to use one crate per concern; consolidate modules in
 ## Delivery sequence and acceptance gates
 
 ### Phase 1 — Foundation (P1)
-- P1.1 Create workspace, lint/format/check workflow, pinned Rust toolchain, build targets and documented local dev commands. Add common error/ID/config types and internal adapter interfaces. Define safe test-only network/storage clock simulation.
-- P1.2 Integrate pinned Veilid startup/attach/detach and TableStore minimal transaction tests; exercise Loro local document import/export. Verify DHT subkey/record boundary, record derivation and actual privacy controls in adapter tests. No production secret/content publication yet.
-- P1.3 Add browser WASM build/runtime smoke test using actual browser storage and supported Veilid initialization. Add Swift/Kotlin bridge stub, TypeScript wrapper, Flutter native and web minimal async smoke call. Use native and WASM entropy checks and portable executor/timer abstractions.
+- P1.1 Create workspace, lint/format/check workflow, pinned Rust toolchain, build targets and documented local dev commands. Add common error/ID/config types and internal adapter interfaces. Evaluate Veilid mock API and virtual-network facilities; implement only missing test doubles and clock simulation.
+- P1.2 Integrate pinned Veilid startup/attach/detach and TableStore transaction and ProtectedStore capability tests; exercise Loro local document import/export. Verify DHT subkey/record boundary, record derivation, default privacy, native watch/flush/deferred queue/rehydration and transaction semantics in adapter tests. No production secret/content publication yet.
+- P1.3 Add browser WASM build/runtime smoke test using actual browser storage and supported Veilid initialization. Add Swift/Kotlin bridge stub, TypeScript wrapper, Flutter Rust Bridge-generated native and web minimal async smoke call. Use native and WASM entropy checks and portable executor/timer abstractions.
 - P1.4 Dependency and license inventory, reproducible CI build matrix, versioned docs and spec gates. Validate platform constraints as part of implementation, not separate feasibility project.
 - Exit: native/WASM builds and tests pass; minimal binding calls run; actual dependency capabilities/versions documented; G0 closed or explicitly blocking unsupported target; no false platform support claims.
 
 ### Phase 2 — Local collaboration (P2)
 - P2.1 Engine lifecycle, one identity namespace, local Space/document catalog, immutable profile IDs and metadata, Loro guarded transaction adapter. Use isolated local test identity or explicit local-only bootstrap, never issue unsigned shared authority.
-- P2.2 Atomic document state + pending outbox transaction, restart restoration, derived metadata indexes and queries, typed reference resolution, post-commit reactive subscriptions.
+- P2.2 Atomic document state + pending outbox transaction, restart restoration, simple metadata listing/filtering and derived lookup, typed reference resolution, post-commit reactive subscriptions.
 - P2.3 Local attachment staging/streaming, explicit lifecycle/tombstones, quota reporting, original bytes retained, no app-level graph or relationship inference.
 - Exit: offline create/read/edit/delete, crash/restart, metadata query and subscriptions pass on native/browser and binding smoke targets. Document-level atomicity demonstrated; initial G5 durability portion closed. Test data never silently becomes a production unsigned network object.
 
 ### Phase 3 — Identity and cryptography (P3)
-- P3.1 Close G1 design: canonical CBOR profile, ID derivation, reviewed suite and backup KDF, mnemonic, nonce and transcript; select libraries; golden vectors and negative tests.
-- P3.2 Root creation/recovery seed handling, device credentials and initial root authorization, platform key handles, signed auth operations. Implement pure causal authorization reducer skeleton and G2 invariants before network usage.
+- P3.1 Close G1 design: canonical CBOR profile, ID derivation, reviewed Veilid-native classical suite and key-envelope construction, mnemonic, nonce and transcript; select libraries; golden vectors and negative tests.
+- P3.2 Root creation/recovery seed handling, device credentials and initial root authorization, platform key handles, signed auth operations. Implement sequential identity registry and Space authorization state-machine skeleton and G2 invariants before network usage.
 - P3.3 Epoch/object/key-envelope primitives, signed encrypted object manifest, adaptive compression and chunk framing; strict parser and size limits. Use local/test transport only until discovery/auth gates permit network data.
-- Exit: root private key absent from routine persistent state; both required signatures enforced; AEAD/context/nonce/vector tests native/WASM; approved security construction reviewed, no silent downgrade.
+- Exit: root private key absent from routine persistent state; required Veilid-native signatures enforced; AEAD/context/nonce/vector tests native/WASM; approved security construction reviewed, no silent downgrade.
 
 ### Phase 4 — Distributed replication (P4)
 - P4.1 Close G3 physical record and discovery design for initial and dynamic writer bootstrap; implement per-device streams and independent replica locators. Record size accounting, signature/writer separation, bounded discovery.
-- P4.2 Immutable object pipeline, chunk packing and hierarchical manifests, resumable fetch/put, authenticated direct transfer optimization, DHT publication always required. Use only authorized test Spaces/controlled identities until G2/G4 complete.
-- P4.3 Persistent sync queues, authorization before publication, authenticated Loro provenance/frontier exchange, import/persist/ACK, status and retry. Implement mandatory causal checkpointing, shallow snapshot validation, local pruning, obsolete DHT retirement and crash-safe GC with G5. Simulate partitions and live sequential exchange.
+- P4.2 Immutable object pipeline, chunk packing and flat bounded manifests, resumable DHT fetch/put, no direct content transfer initially. Use only authorized test Spaces/controlled identities until G2/G4 complete.
+- P4.3 Minimal durable application outbox, native Veilid deferred write/flush/watch/maintenance where suitable, authorization before publication, authenticated Loro provenance/frontier exchange, import/persist/ACK, status and retry. Implement mandatory causal checkpointing, shallow snapshot validation, local pruning, obsolete DHT retirement and crash-safe GC with G5. Simulate partitions and live sequential exchange.
 - Exit: native/browser exchange verified encrypted objects; sequential offline/online, tamper, resume, causal checkpoint and actual local history reclamation tests pass. No permanent network persistence promise.
 
 ### Phase 5 — Shared Spaces (P5)
@@ -81,20 +81,20 @@ This layout is not mandated to use one crate per concern; consolidate modules in
 
 ### Phase 6 — Device management and Private User Space (P6)
 - P6.1 Automatic encrypted Private User Space, profile/contacts/membership refs, independent security records. Authenticated device-linking flow and new-device full replication.
-- P6.2 DeviceOnly/Cascade reducer, concurrent delegation/revocation, affected Space rekey, distinct device identities and streams. Validate dynamic discovery through device churn.
-- Exit: multi-device link across platforms, revocation descendants per selected mode, inherited content permissions but no automatic admin designation, no implicit cross-app authorization, no root seed persisted in Private User Space.
+- P6.2 Single identity admin registry; signed link approval, targeted revocation, planned transfer and root reset; fork quarantine, affected Space rekey, distinct device identities and streams. Validate dynamic discovery through device churn.
+- Exit: multi-device link across platforms, targeted revocation and root reset; ordinary devices cannot link/revoke other devices, inherited content permissions but no automatic admin designation, no implicit cross-app authorization, no root seed persisted in Private User Space.
 
 ### Phase 7 — Recovery (P7)
-- P7.1 Close recovery-specific G3/G4 design: stable root-derived bootstrap and revocable encrypted recovery records, current/known freshness semantics; update on key/membership changes.
+- P7.1 Close G3/G4 archive/device-supplied discovery bootstrap, known freshness and recovery semantics; no automatic recovery records or phrase-only network discovery.
 - P7.2 Root reset (fresh device auth epoch), explicit administrative takeover for Spaces still owned, private and shared rekey coordination, restore available identity/membership/key state without revived revoked permissions or transferred ownership.
-- P7.3 Portable encrypted backup export/restore, optional root secret, local content/pending edits, staged atomic restore and data-only vs identity-reset flows; wrong password/tamper/crash cases.
-- Exit: phrase-only recovery with original devices unavailable and DHT records present, missing-record explicit degraded failure, encrypted backup roundtrip, prior devices rejected after learned reset. No guarantee that unavailable data is recoverable.
+- P7.3 Standard streaming TAR archive export/restore using an established library; explicit plaintext/key warning, no root seed or reusable device private credentials, local content/pending edits and necessary keys, bounded staged restore and data-only vs phrase identity-reset flows; corrupt/malicious archive and crash cases.
+- Exit: archive + phrase recovery with original devices unavailable; phrase-only identity recovery without promised data access; missing-record explicit degraded failure, unencrypted archive roundtrip, prior devices rejected after learned reset. No guarantee that unavailable data is recoverable.
 
 ### Phase 8 — Resilience and resource management (P8)
-- P8.1 Proactive repair and randomized resource-aware scheduling; local budgets, platform-aware unrelated network contribution using actual Veilid capabilities; optional ephemeral presence.
+- P8.1 Validate native Veilid watches, rehydration, deferred queues and default participation/lifecycle; minimal budgeted application repair for uncovered object/dependency gaps. No presence or custom network resource scheduler.
 - P8.2 Harden and stress-test G5 checkpoint/GC already implemented in P4: tombstone non-resurrection, stale-device rebuild, recovery copies, crash-safe journal and retention pressure. Verify local reclamation and obsolete DHT retirement at scale.
-- P8.3 Persistent retries/backoff and fault isolation, local diagnostics/redacted export, long-running stress, storage/battery/throughput profiling. Tune provisional limits with measured evidence; raise ADR for changed product policy.
-- Exit: no silent loss under injected crashes, missed chunks repaired, 30+ day simulated rebuild preserves pending work, GC cannot remove live references, pause/resume and privacy failure behavior verified.
+- P8.3 Native retries plus bounded application-level dependency/intent recovery and fault isolation, local diagnostics/redacted export, long-running stress, storage/battery/throughput profiling. Tune provisional limits with measured evidence; raise ADR for changed product policy.
+- Exit: no silent loss under injected crashes, missed chunks repaired, 30+ day simulated rebuild preserves pending work, GC cannot remove live references, pause/resume and default privacy failure behavior verified.
 
 ### Phase 9 — Flutter-first production SDK and broader binding compatibility (P9)
 - P9.1 Finalize common API and stable errors; complete Flutter native/web reactive, streaming and lifecycle contracts first. Maintain Swift/Kotlin and TypeScript smoke wrappers and track future parity.
@@ -112,8 +112,8 @@ This layout is not mandated to use one crate per concern; consolidate modules in
 
 1. Create repository skeleton and root AGENTS.md; copy documentation into it unchanged as architecture baseline. Add architecture status and open-gate issue labels.
 2. Pin toolchain/deps via actual resolved builds. Establish native and wasm build CI; add minimal Loro and Veilid adapter startup tests; record exact versions, license SPDX and support status.
-3. Create single-identity engine config and local persistence adapter; add deterministic simulated transport and crashable store. Establish native and browser test runner.
-4. Add Swift/Kotlin UniFFI, TypeScript wasm-bindgen and Flutter native/web smoke bridge calls to same Rust function. Record toolchain requirements and any unsupported build, no fake implementation.
+3. Create single-identity engine config and local persistence adapter; reuse upstream test infrastructure when suitable and add thin deterministic transport/crashable store doubles only as needed. Establish native and browser test runner.
+4. Add Swift/Kotlin UniFFI, TypeScript wasm-bindgen and Flutter Rust Bridge native/web smoke calls to same Rust function. Record toolchain requirements and any unsupported build, no fake implementation.
 5. Implement local Space/document creation and guarded durable transaction with outbox and restart test; make first reference example show local-only operation. No network publication of unreviewed content/security records.
 6. Produce G1/G2/G3 design proposals in parallel with local slice; review exact pinned Veilid APIs, write tests that falsify assumptions. Open blocking issues with evidence rather than changing approved policy.
 

@@ -2,9 +2,9 @@
 
 *An open-source, offline-first collaboration engine built on Veilid.*
 
-Engineering specification package | v0.2.0 | 2026-12-06
+Engineering specification package | v0.3.0 | 2026-12-06
 
-**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.2 supersedes v0.1.1 on the explicitly approved revisions in [docs/11-revision-review.md](docs/11-revision-review.md).
+**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.3 supersedes v0.2.0 on the revised policies and implementation preferences in [docs/11-revision-review.md](docs/11-revision-review.md).
 
 ## Mission
 
@@ -44,7 +44,7 @@ The ADR register is the authority for product intent. Requirements elaborate it;
 
 ## Non-negotiable boundaries
 
-Offline editing is not the same as offline delivery. Public DHT persistence is best effort; absence of all replicas can make recovery impossible. Revocation is eventually enforced, not instantaneous. No on-device encryption layer beyond platform/Veilid protections is in scope. No claim of production readiness or quantum-safe security is made until construction, dependencies and implementations are validated. Browser background execution, secure storage and network participation differ from native environments.
+Offline editing is not the same as offline delivery. Public DHT persistence is best effort; absence of all replicas can make recovery impossible. Revocation is eventually enforced, not instantaneous. No on-device encryption layer beyond platform/Veilid protections is in scope. Initial application-layer cryptography uses Veilid-native classical services; PQ migration is deferred until supported and reviewed. Backups are intentionally unencrypted portable archives, potentially containing plaintext content and Space keys; users/applications must protect them externally. No automatic phrase-only network recovery. No production readiness claim until gates pass. Browser background execution, secure storage and network participation differ from native environments.
 
 ## Distribution intent
 

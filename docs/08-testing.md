@@ -7,11 +7,11 @@ Approved approach: comprehensive automated testing (ADR-049); no proof or securi
 | Layer | Scope | Cadence |
 |---|---|---|
 | Unit | Serialization, role checks, key handles, object sizes, retries, indexes | Every change |
-| Property | Causal auth reducer, Loro convergence, idempotency, GC reachability | Every change; larger seeded runs nightly |
+| Property | Sequential authority validation and causal content admission, Loro convergence, idempotency, GC reachability | Every change; larger seeded runs nightly |
 | Integration | Engine, TableStore, object, network adapter, binding APIs | Every change on native/browser subset; full matrix release |
 | Network simulation | Loss, duplication, reorder, partitions, DHT eviction, churn, clock skew | Every change for core; stress nightly |
 | Fault/crash | Every transaction and transfer boundary, restart and migration | CI and release |
-| Fuzz | CBOR/CDDL, manifest recursion, Loro import boundary, backup, decompression | Continuous/periodic budgeted runs; retain corpus |
+| Fuzz | CBOR/CDDL, bounded manifest entries, Loro import boundary, backup, decompression | Continuous/periodic budgeted runs; retain corpus |
 | Live network | Real public Veilid sequential peer sessions, direct/private routes, repair | Controlled scheduled smoke/release; do not flood public DHT |
 | SDK conformance | Same semantic scenarios through Rust, Swift, Kotlin, TS, Flutter native/web | Smoke each change; full matrix for each released SDK |
 | Security review | Threat model, suite, key management, authorization and dependency review | At design gates, before production and significant upgrades |
@@ -39,7 +39,9 @@ Simulated network is an internal adapter, not production plugin. Model DHT recor
 | INV-12 | Full replication status implies exact known eligible device coverage, not just DHT publication | Unknown coverage/freshness explicit |
 | INV-13 | Logs/diagnostics/record outer metadata never leak forbidden plaintext/secrets | Test sentinel names, keys, payloads, invite tokens |
 | INV-14 | Root reset and recovered device do not reuse prior device credentials/actors | Prior epochs rejected once known; root seed not daily persisted |
-| INV-15 | Private mode never silently falls back to weaker route | Unsupported path yields explicit blocked/error state |
+| INV-15 | Veilid default privacy is not deliberately weakened or silently downgraded | Unsupported path yields explicit blocked/error state |
+
+Additional v0.3 invariants: exactly one accepted identity administrator per user; ordinary linked devices cannot authorize/revoke peers or transfer authority. Native deferred transport writes must not bypass reauthorization or imply network publication. Archive restore is staged, never trusts unsigned metadata as authority and never reuses prior device credentials; root seed is excluded from archive, and phrase alone does not promise data recovery. No initial PQ protection is claimed. Prefer upstream Veilid mock/virtual-network facilities where compatible; add only thin missing simulations. Test actual native transaction, watch, flush, cancellation, rehydration and privacy semantics rather than infer them from API names.
 
 ## Cross-platform matrix
 

@@ -34,10 +34,9 @@ message-body = {
   ? 9: [* uint]        ; critical extensions (semantics TBD)
 }
 
-; Candidate representation only. Both components required for hybrid suite.
+; Candidate representation only. Exact Veilid-native signature format G1.
 signature-set = {
-  0: bstr,
-  1: bstr
+  0: bstr
 }
 
 signed-message = {
@@ -61,8 +60,7 @@ manifest-body = {
   6: uint,             ; encoded length
   7: uint,             ; compression format
   8: uint,             ; fixed chunk plaintext size
-  9: [* chunk-entry],  ; ordered chunk refs (or hierarchical form)
-  ? 10: [* opaque-id]  ; child manifests; exact mutual exclusivity TBD
+  9: [* chunk-entry]   ; flat bounded ordered chunk refs
 }
 
 ; Locator is physical, not authority or logical object identity.
@@ -97,4 +95,27 @@ admin-recovery = {
   3: opaque-id,       ; fresh generation
   4: opaque-id,       ; replacement device
   5: bstr             ; root proof and continuity context (TBD)
+}
+
+; Separately sequential identity authority; signed under registered suite.
+identity-revision = {
+  0: opaque-id,       ; user
+  1: opaque-id,       ; identity authority generation
+  2: uint,            ; revision sequence
+  3: hash,            ; predecessor digest
+  4: opaque-id,       ; designated identity admin device
+  5: uint,            ; operation (approve / revoke / transfer / root reset)
+  6: bstr             ; canonical operation payload; root proof on reset
+}
+; Archive manifest is local portable TAR metadata, NOT a network message.
+; Digests detect corruption; embedded signatures and root proofs establish authority.
+backup-manifest = {
+  0: version,
+  1: opaque-id,       ; identity public descriptor reference
+  2: [* backup-entry]
+}
+backup-entry = {
+  0: tstr,            ; bounded safe entry name, not filesystem extraction path
+  1: uint,            ; original byte length
+  2: hash             ; corruption detection only
 }
