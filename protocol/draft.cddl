@@ -1,0 +1,80 @@
+; VeiSpace: illustrative CDDL only -- NOT protocol v1 or approved field registry.
+; All numbers below are local draft labels, not allocated production wire IDs.
+; Deterministic CBOR restrictions, semantic bounds, signing/AAD transcripts,
+; field lengths, ID derivation and critical-field behavior need G1/G6 review.
+; Do not use this grammar as the only validation or ship network parsing from it.
+
+opaque-id = bstr
+version = uint
+suite-id = uint
+ciphertext = bstr
+hash = bstr
+causal-refs = [* opaque-id]
+
+; Minimal transport envelope; exact routing/open metadata TBD.
+outer-envelope = {
+  0: version,
+  1: version,
+  2: suite-id,
+  3: ciphertext,
+  ? 4: bstr
+}
+
+; Illustrative canonical body before signing/encryption.
+message-body = {
+  0: version,
+  1: version,
+  2: suite-id,
+  3: uint,             ; message kind (registry TBD)
+  4: opaque-id,        ; author device
+  ? 5: opaque-id,      ; scope / Space
+  ? 6: opaque-id,      ; key epoch
+  ? 7: causal-refs,
+  8: bstr,             ; encoded message-specific payload
+  ? 9: [* uint]        ; critical extensions (semantics TBD)
+}
+
+; Candidate representation only. Both components required for hybrid suite.
+signature-set = {
+  0: bstr,
+  1: bstr
+}
+
+signed-message = {
+  0: bstr,             ; exact canonical message-body bytes
+  1: signature-set
+}
+
+; Logical manifest before authenticated wrapping. No plaintext hash locators.
+chunk-entry = {
+  0: hash,
+  1: uint              ; ciphertext length
+}
+
+manifest-body = {
+  0: version,
+  1: opaque-id,        ; pre-encryption object context (not ciphertext hash)
+  2: opaque-id,        ; scope
+  3: opaque-id,        ; epoch
+  4: uint,             ; object kind
+  5: uint,             ; original length
+  6: uint,             ; encoded length
+  7: uint,             ; compression format
+  8: uint,             ; fixed chunk plaintext size
+  9: [* chunk-entry],  ; ordered chunk refs (or hierarchical form)
+  ? 10: [* opaque-id]  ; child manifests; exact mutual exclusivity TBD
+}
+
+; Locator is physical, not authority or logical object identity.
+record-range = {
+  0: bstr,             ; opaque Veilid record key representation
+  1: uint,             ; first subkey
+  2: uint,             ; subkey count
+  ? 3: bstr            ; version-specific opening parameters
+}
+replica-advertisement = {
+  0: opaque-id,        ; logical object / manifest ID
+  1: record-range,
+  2: [* record-range],
+  3: opaque-id         ; republisher device
+}

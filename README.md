@@ -1,0 +1,50 @@
+# VeiSpace
+
+*An open-source, offline-first collaboration engine built on Veilid.*
+
+Engineering specification package | v0.1.1 | 2026-12-06
+
+**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.1.0 remains unchanged; v0.1.1 is a documentation-only naming revision.
+
+## Mission
+
+VeiSpace is a reusable, open-source, mobile-first Rust collaboration engine for local-first applications. Users can share tasks, notes, calendars and other application-defined data across their approved devices and collaborators without an application-operated server, account service or mandatory hosted relay. Veilid provides public-network discovery and asynchronous exchange; Loro provides CRDT semantics. Every authorized device maintains a full local replica of its live Spaces. Application-layer end-to-end cryptography and authorization are independent of network trust.
+
+## Project naming
+
+**VeiSpace** is the project and library brand. The name references Veilid and the shared Space abstraction, without restricting the library to any particular application. Use `VeiSpace` in prose and `veispace` as the proposed repository and package-name stem. Exact registry identifiers, ownership, availability and trademark compatibility remain to be verified before publication. VeiSpace is built on Veilid; the name does not imply official affiliation or endorsement.
+
+## Reading order
+
+| File | Purpose |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Instructions and first implementation tasks for coding agents |
+| [docs/01-requirements.md](docs/01-requirements.md) | Product scope, functional and non-functional requirements |
+| [docs/02-architecture.md](docs/02-architecture.md) | Components, state, boundaries, workflows |
+| [docs/03-decisions.md](docs/03-decisions.md) | ADR register: all 51 numbered decisions |
+| [docs/04-protocol.md](docs/04-protocol.md) | Wire model, replication, discovery and conformance design |
+| [docs/05-security.md](docs/05-security.md) | Threat model, key management, permissions, recovery |
+| [docs/06-sdk.md](docs/06-sdk.md) | Shared API and platform mapping, including Flutter |
+| [docs/07-implementation.md](docs/07-implementation.md) | Repository plan, phased backlog, acceptance gates |
+| [docs/08-testing.md](docs/08-testing.md) | Test matrix, invariants, release criteria |
+| [docs/09-open-issues.md](docs/09-open-issues.md) | Explicit blocking design questions and risk register |
+| [docs/10-references.md](docs/10-references.md) | Primary technical references |
+| [protocol/draft.cddl](protocol/draft.cddl) | Illustrative CBOR structure; not a registered wire format |
+| [tests/conformance-cases.md](tests/conformance-cases.md) | Executable-test backlog with deterministic scenarios |
+
+## Status conventions
+
+- **Approved:** user-agreed architectural policy (ADR numbers are stable).
+- **Proposed:** engineering detail suggested to implement the policy; not independently approved or frozen.
+- **Gate:** unresolved design or validation required before enabling a feature. Do not silently substitute an alternative.
+- MUST, SHOULD and MAY describe intended library requirements; proposed wire details are not normative interoperability contracts until frozen.
+
+The ADR register is the authority for product intent. Requirements elaborate it; detailed specs may not weaken it. If two decisions conflict, the later explicit decision takes precedence; raise unresolved contradictions as issues. No new architecture decision is implied by a provisional identifier, threshold, interface or work breakdown. Changes to agreed behavior require a new ADR.
+
+## Non-negotiable boundaries
+
+Offline editing is not the same as offline delivery. Public DHT persistence is best effort; absence of all replicas can make recovery impossible. Revocation is eventually enforced, not instantaneous. No on-device encryption layer beyond platform/Veilid protections is in scope. No claim of production readiness or quantum-safe security is made until construction, dependencies and implementations are validated. Browser background execution, secure storage and network participation differ from native environments.
+
+## Distribution intent
+
+Software, bindings, reference apps, protocol schemas and conformance fixtures: MIT OR Apache-2.0. Specification and developer prose: CC BY 4.0. Actual dependency obligations must be reviewed before release; this package is documentation, not a software distribution or grant of third-party rights.
