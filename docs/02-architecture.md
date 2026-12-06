@@ -31,7 +31,7 @@ Application -> SDK -> engine is the only supported mutation path. Untrusted peer
 |---|---|---|
 | Engine lifecycle | Single identity, handles, lifecycle, budgets, cancellation, subscriptions | App UI or app business logic |
 | Identity | Root public identity, device authorization DAG, linking, root recovery epochs, revocation proofs | Shared Space business data |
-| Membership | Signed Space membership operations, role reducer, Owner invariant, epoch transition policy | Loro membership maps as authority |
+| Membership | Signed sequential membership revisions, single-admin designation, transfer/recovery, epoch transition policy | Loro membership maps as authority |
 | Key manager | Suite implementation, key wrapping/rotation, secure local key handles, root recovery handling | Network routing identities as application identity |
 | Space catalog | Immutable profile IDs, document/attachment indexes, replicated lifecycle and display metadata | Arbitrary content queries |
 | Document service | Loro peer allocation, guarded transactions, import/export, frontiers, change events | Distributed transaction coordinator |
@@ -50,11 +50,12 @@ Internal abstractions should model actual operations (get record, put own record
 |---|---|---|
 | User | Stable user ID derived from canonical root public keys, root suite ID | Root-signed identity descriptor; exact identifier format G1 |
 | Device | Distinct device ID, user ID, public keys, authorization epoch and delegation proof | Signed authorization graph and revocation records; separate Veilid writer credentials |
-| Private User Space | User-bound ID, profile/contact data, Space refs, key envelopes, security proofs | Owner user devices only; root recovery link; no permanent root private key |
-| Space | Random opaque ID, immutable app profile, display name, app metadata, lifecycle, membership genesis and current frontier, format/suite IDs | Signed genesis/membership/deletion; Loro-merged display/app metadata |
+| Private User Space | User-bound ID, profile/contact data, Space refs, key envelopes, security proofs | User’s authorized devices only; root recovery link; no permanent root private key |
+| Space | Random opaque ID, immutable app profile, display name, app metadata, lifecycle, membership genesis, Owner user, administrative device, generation, accepted revision, format/suite IDs | Signed genesis and sequential admin revisions; Loro-merged display/app metadata |
 | Document | Opaque doc ID, Space ID, name/type/metadata, lifecycle incarnation, Loro format, frontiers | Signed create/delete; encrypted Loro state and changes; atomic local commits |
 | Attachment | Opaque attachment ID, Space ID, metadata, original byte length, immutable object ID, lifecycle | Authenticated manifest + encrypted chunks; explicit deletion |
-| Security operation | Type, author, causal parents/frontier, authorization epoch, payload, hybrid signature | Validated operation DAG, never trust CRDT last-writer-wins for authority |
+| Identity security operation | Author, causal parents, authorization epoch, payload, signature | Validated identity delegation graph |
+| Space security revision | Space, generation, sequence, predecessor digest, designated issuer, operation, signature | Validated sequential chain; explicit transfer/recovery and fork quarantine |
 | Object | Signed manifest, encrypted chunks, suite/epoch, compression, original length, ordered ciphertext hashes | Immutable bytes; replicated under distinct device-owned DHT locators |
 | Replica locator | Logical object ID + manifest location + chunk record/subkey mappings + writer proof | Signed advertisement; content independently verified; locator is not authority |
 | Device stream | Writer ID, sequence, predecessor/checkpoint, references, signature | Per-device single-writer transport, append-like logical semantics |
@@ -82,21 +83,21 @@ Engine lifecycle: `Closed -> Opening -> ReadyOffline -> Connecting -> Syncing ->
 ## Principal flows
 
 ### Local creation and edit
-1. Open identity and engine (offline allowed after identity exists); create new private Space and initial Owner locally if genesis creation is treated as local bootstrap (proposed; network-required administration applies to existing shared Spaces).
+1. Open identity and engine (offline allowed after identity exists); create new private Space and initial Owner and administrative device locally if genesis creation is treated as local bootstrap (proposed; network-required administration applies to existing shared Spaces).
 2. Create document in an app profile and persist metadata, Loro state and outbox. Local edits append Loro changes and update metadata indexes.
 3. When network becomes available, retrieve available security operations and dependencies; validate local author's role and device. Encrypt under current resolved epoch and publish signed object/stream references; direct exchange can run in parallel.
 4. Remote replica fetches missing data independently, authenticates/decrypts/imports, persists, notifies, ACKs. Repair missing objects from verified local bytes.
 
 ### Join and new device
-1. Owner creates targeted invitation to known root identity or generic invitation request capability. Invitation contains no Space epoch key. Validate user/device proof on acceptance; generic acceptance requires Owner approval.
-2. Owner emits signed admission operation and rotates epoch. Distribute new key and necessary historical keys for live content only to authorized devices (key granularity can expose historical content; do not intentionally provide deleted content).
+1. Designated administrative device creates targeted invitation to known root identity or generic invitation request capability. Invitation contains no Space epoch key. Validate user/device proof on acceptance; generic acceptance requires designated administrator approval.
+2. Designated administrator emits signed admission revision and rotates epoch. Distribute new key and necessary historical keys for live content only to authorized devices (key granularity can expose historical content; do not intentionally provide deleted content).
 3. New device linking is at identity level, not a Space membership mutation. Trusted device authorizes new device and securely transfers/advertises available membership refs/keys; sync Private User Space; fresh device stream and Loro peer IDs.
-4. Full replication completes only after security state, live catalog, document states and attachments are available and persisted. Interrupted onboarding remains visible as pending/degraded. Targeted asynchronous acceptance requires the specific mailbox/key-distribution design at G3/G4; an Owner need not be online at acceptance if the approved preauthorization workflow supports it.
+4. Full replication completes only after security state, live catalog, document states and attachments are available and persisted. Interrupted onboarding remains visible as pending/degraded. Targeted asynchronous acceptance requires the specific mailbox/key-distribution design at G3/G4; an Administrator need not be online at acceptance if the approved preauthorization workflow supports it.
 
 ### Removal and reconciliation
-1. Owner synchronizes available security records and signs causal remove/role-change event. Own-device revocation uses identity authority. Reconcile available DAG; apply role and authorization restrictions.
+1. Designated administrator synchronizes available security records and signs the next remove/role-change revision. Own-device revocation uses identity authority; shared rekey requires the designated administrator. Validate the chain and identity proofs; apply role restrictions.
 2. Generate fresh epoch for confidentiality-affecting transition, wrap to remaining authorized devices only, publish authenticated transition. If no eligible key issuer is available, mark rekey pending and suspend new shared publication rather than leak keys.
-3. Concurrent security changes merge deterministically, using lower role/removal and defined surviving Owner exception. Reconcile competing epochs into new approved state. Recheck all pending edits against resolved security frontier; preserve disallowed work locally.
+3. Ordinary Space security changes are sequential. Exceptional authority forks are quarantined; no automatic survivor or arbitrary branch selection. Recheck pending edits against accepted revision and device state; preserve blocked work locally. If rekey is pending, block publication under an affected revoked epoch.
 4. Previously delivered content or keys are not erased; stale partitions may continue to disclose until they learn the change. Remove from local live view only per app-facing state and deletion policy.
 
 ### Long offline / restore

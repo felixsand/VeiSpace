@@ -2,9 +2,9 @@
 
 *An open-source, offline-first collaboration engine built on Veilid.*
 
-Engineering specification package | v0.1.1 | 2026-12-06
+Engineering specification package | v0.2.0 | 2026-12-06
 
-**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.1.0 remains unchanged; v0.1.1 is a documentation-only naming revision.
+**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.2 supersedes v0.1.1 on the explicitly approved revisions in [docs/11-revision-review.md](docs/11-revision-review.md).
 
 ## Mission
 
@@ -24,7 +24,8 @@ VeiSpace is a reusable, open-source, mobile-first Rust collaboration engine for 
 | [docs/03-decisions.md](docs/03-decisions.md) | ADR register: all 51 numbered decisions |
 | [docs/04-protocol.md](docs/04-protocol.md) | Wire model, replication, discovery and conformance design |
 | [docs/05-security.md](docs/05-security.md) | Threat model, key management, permissions, recovery |
-| [docs/06-sdk.md](docs/06-sdk.md) | Shared API and platform mapping, including Flutter |
+| [docs/06-sdk.md](docs/06-sdk.md) | Flutter-first API and cross-platform mapping |
+| [docs/11-revision-review.md](docs/11-revision-review.md) | Approved changes and remaining review recommendations |
 | [docs/07-implementation.md](docs/07-implementation.md) | Repository plan, phased backlog, acceptance gates |
 | [docs/08-testing.md](docs/08-testing.md) | Test matrix, invariants, release criteria |
 | [docs/09-open-issues.md](docs/09-open-issues.md) | Explicit blocking design questions and risk register |

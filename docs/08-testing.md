@@ -13,7 +13,7 @@ Approved approach: comprehensive automated testing (ADR-049); no proof or securi
 | Fault/crash | Every transaction and transfer boundary, restart and migration | CI and release |
 | Fuzz | CBOR/CDDL, manifest recursion, Loro import boundary, backup, decompression | Continuous/periodic budgeted runs; retain corpus |
 | Live network | Real public Veilid sequential peer sessions, direct/private routes, repair | Controlled scheduled smoke/release; do not flood public DHT |
-| SDK conformance | Same semantic scenarios through Rust, Swift, Kotlin, TS, Flutter native/web | Smoke each change; full release matrix |
+| SDK conformance | Same semantic scenarios through Rust, Swift, Kotlin, TS, Flutter native/web | Smoke each change; full matrix for each released SDK |
 | Security review | Threat model, suite, key management, authorization and dependency review | At design gates, before production and significant upgrades |
 | Performance | CPU, memory, storage, network operations/bytes, battery, commit/replication latency | Baseline each phase and regression/release |
 
@@ -26,15 +26,15 @@ Simulated network is an internal adapter, not production plugin. Model DHT recor
 | ID | Invariant | Scope / qualification |
 |---|---|---|
 | INV-01 | Same valid causal operations and dependencies -> same materialized security state and compatible Loro state | After reconciliation, independent of delivery order; security reducer rules frozen at G2 |
-| INV-02 | No operation admitted without valid signatures, authorized device and role in required causal context | Concurrent published revocation semantics defined at G2; not instant global enforcement |
+| INV-02 | No operation admitted without valid signatures, authorized device and role in required causal context; admin revisions additionally require designated authority | Concurrent published revocation semantics defined at G2; not instant global enforcement |
 | INV-03 | Known removal/revocation prevents future unauthorized publication and new key distribution | Old disclosed keys/content not revoked retroactively; unknown partitioned state may be stale |
 | INV-04 | Every successful local commit survives crash within documented storage guarantee or surfaces explicit corruption/recovery | No silent discard; device loss/eviction outside guarantee |
 | INV-05 | Deleted incarnation cannot resurrect from concurrent/stale updates or compacted history | Checkpoint/tombstone proof retained |
-| INV-06 | Every active nondeleted Space has at least one resolved eligible Owner | Deterministic survivor exception specified at G2 |
+| INV-06 | Every active nondeleted Space has exactly one Owner and one designated administrative device in accepted authority state | Unresolved forks block dependent admin effects; transfer/recovery continuity tested at G2 |
 | INV-07 | Unknown mandatory protocol/suite/format blocks unsafe import/publication | No silent downgrade or loss of local state |
 | INV-08 | ACK only after validated durable local persistence | Never ACK staging bytes or network receipt alone |
 | INV-09 | Same object ID resolves to authenticated immutable bytes; repair cannot create authority | Hash, AEAD, author proof and context validated |
-| INV-10 | GC never removes a chunk required by retained live object or mandatory checkpoint | Crash-safe mark/sweep and dependency tests |
+| INV-10 | GC never removes a chunk required by retained live object or mandatory checkpoint; safely obsolete local history is reclaimed and obsolete DHT records are not repaired | Crash-safe mark/sweep, dependency and reclamation tests |
 | INV-11 | App schema metadata and raw Loro access cannot bypass core authority/persistence | Permissions checked for all SDK paths |
 | INV-12 | Full replication status implies exact known eligible device coverage, not just DHT publication | Unknown coverage/freshness explicit |
 | INV-13 | Logs/diagnostics/record outer metadata never leak forbidden plaintext/secrets | Test sentinel names, keys, payloads, invite tokens |
@@ -52,7 +52,7 @@ Simulated network is an internal adapter, not production plugin. Model DHT recor
 | Flutter native | Android/iOS/macOS/Windows/Linux supported targets, bridge generation, streams, cancellation, lifecycle, large attachments |
 | Flutter Web | JS and supported Dart-WASM build modes with Rust WASM core; browser parity, IndexedDB, crypto and cross-SDK sync |
 
-Use supported-platform versions documented at release; CI availability of macOS/device runners is a dependency, not an excuse to claim untested support. Browser-specific transport/relay constraints and privacy-route behavior tested explicitly. SDK smoke tests from Phase 1, semantic tests added with each new feature. Reference scenario: Rust/TS/Flutter/Swift/Kotlin all consume same protocol fixture and compatible app profile, no independent security implementations.
+Use supported-platform versions documented at release; CI availability of macOS/device runners is a dependency, not an excuse to claim untested support. Browser-specific transport/relay constraints and privacy-route behavior tested explicitly. SDK smoke tests from Phase 1; complete Flutter native/web semantic coverage with each feature. Other SDK parity follows their release schedule. Reference scenario: Rust/TS/Flutter/Swift/Kotlin all consume same protocol fixture and compatible app profile, no independent security implementations.
 
 ## Conformance suite
 
@@ -60,4 +60,4 @@ Publish canonical CBOR bytes, invalid encodings, suite/ID derivation vectors, si
 
 ## Measurements and release criteria
 
-Measure p50/p95 local transaction latency, time to first verified document and full live replica, bytes and DHT operations per MiB, CPU/RSS/WASM heap, attachment throughput, repair traffic, local storage overhead, idle/background activity, battery impact on real mobile targets. Use synthetic 1/5/25 MiB attachments, growing notes/task docs and spaces near provisional limits, varied member/device counts, offline duration and network loss. Record device/browser, build/dependency version, network conditions and sample size. Set numeric regression budgets after baseline rather than inventing performance guarantees. Release requires all applicable invariants and conformance tests passing, no unresolved high-severity security defects, platform support evidence, documented limits, G7 review and licensing clearance.
+Measure p50/p95 local transaction latency, time to first verified document and full live replica, bytes and DHT operations per MiB, CPU/RSS/WASM heap, attachment throughput, repair traffic, local storage overhead, idle/background activity, battery impact on real mobile targets. Use synthetic 1/5 MiB attachments and 5 MiB + 1 byte rejection, growing notes/task docs and spaces near provisional limits, varied member/device counts, offline duration and network loss. Record device/browser, build/dependency version, network conditions and sample size. Set numeric regression budgets after baseline rather than inventing performance guarantees. Release requires all applicable invariants and conformance tests passing, no unresolved high-severity security defects, platform support evidence, documented limits, G7 review and licensing clearance.

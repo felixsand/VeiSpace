@@ -1,6 +1,6 @@
 # VeiSpace — Implementation plan and delivery backlog
 
-Status: proposed work breakdown implementing ADR-051. No calendar estimates or staffing commitments are assumed. Phases are logical delivery increments, not rigid waterfall; specs, tests and binding smoke builds evolve in every phase. Start implementation immediately with foundation. Do not start production network publication before the relevant security and discovery gates close.
+Status: proposed work breakdown implementing ADR-051. No calendar estimates or staffing commitments are assumed. Phases are logical delivery increments, not rigid waterfall; specs, tests and binding smoke builds evolve in every phase. Start implementation with foundation. Prioritize Flutter feature completeness and test other bindings from foundation. P4 includes mandatory pruning; P8 hardens rather than introduces it. Do not start production network publication before the relevant security and discovery gates close.
 
 ## Repository structure (proposed)
 
@@ -70,37 +70,37 @@ This layout is not mandated to use one crate per concern; consolidate modules in
 ### Phase 4 — Distributed replication (P4)
 - P4.1 Close G3 physical record and discovery design for initial and dynamic writer bootstrap; implement per-device streams and independent replica locators. Record size accounting, signature/writer separation, bounded discovery.
 - P4.2 Immutable object pipeline, chunk packing and hierarchical manifests, resumable fetch/put, authenticated direct transfer optimization, DHT publication always required. Use only authorized test Spaces/controlled identities until G2/G4 complete.
-- P4.3 Persistent sync queues, authorization before publication, Loro frontier exchange, import/persist/ACK, status axes and retry. Simulate partitions and reordering; live test sequentially online devices using available DHT objects.
-- Exit: native/browser exchange same verified encrypted objects; sequential offline/online test, duplicate/tamper rejection and resume pass; G3 core discovery and replica behavior demonstrated, no promise of permanent persistence.
+- P4.3 Persistent sync queues, authorization before publication, authenticated Loro provenance/frontier exchange, import/persist/ACK, status and retry. Implement mandatory causal checkpointing, shallow snapshot validation, local pruning, obsolete DHT retirement and crash-safe GC with G5. Simulate partitions and live sequential exchange.
+- Exit: native/browser exchange verified encrypted objects; sequential offline/online, tamper, resume, causal checkpoint and actual local history reclamation tests pass. No permanent network persistence promise.
 
 ### Phase 5 — Shared Spaces (P5)
-- P5.1 Close G2 reducer design: role rules, remove-wins, least privilege, last Owner guard and deterministic survivor, concurrent content admission, epoch issuer and reconciliation. Test all causal operation permutations.
+- P5.1 Close G2: signed sequential membership and epoch revisions, one Owner and one designated device, explicit transfer/recovery, exceptional forks, identity revocation and concurrent content provenance. Test delivery permutations and predecessor/issuer validation.
 - P5.2 Contact cards, targeted invitations and generic approval workflow; G4 invitation design including expiry/replay and asynchronous admission/key provisioning. Online admin check without requiring peer presence.
-- P5.3 Owner/ReadWrite/Read enforcement, membership changes and rekey, revalidate outbox, preserve denied edits, replicated Space/document/attachment lifecycle. Full replication and device ACK tracking.
-- Exit: two or more users can invite/share/edit independently, converge, remove or downgrade roles and block known-invalid changes. Conflict/Owner survival and recipient exclusion tests pass; no new content under known revoked keys.
+- P5.3 Implement role and admin-device enforcement, membership changes and rekey, ownership/admin transfer, outbox reauthorization, replicated lifecycle and full-replica ACK tracking.
+- Exit: two or more users share and edit independently; only designated admin can mutate membership. Transfer/recovery/fork and recipient exclusion tests pass; no new publication under known revoked keys.
 
 ### Phase 6 — Device management and Private User Space (P6)
 - P6.1 Automatic encrypted Private User Space, profile/contacts/membership refs, independent security records. Authenticated device-linking flow and new-device full replication.
 - P6.2 DeviceOnly/Cascade reducer, concurrent delegation/revocation, affected Space rekey, distinct device identities and streams. Validate dynamic discovery through device churn.
-- Exit: multi-device link across platforms, revocation descendants per selected mode, same user permissions, no implicit cross-app authorization, no root seed persisted in Private User Space.
+- Exit: multi-device link across platforms, revocation descendants per selected mode, inherited content permissions but no automatic admin designation, no implicit cross-app authorization, no root seed persisted in Private User Space.
 
 ### Phase 7 — Recovery (P7)
 - P7.1 Close recovery-specific G3/G4 design: stable root-derived bootstrap and revocable encrypted recovery records, current/known freshness semantics; update on key/membership changes.
-- P7.2 Root reset (fresh device auth epoch), private and shared rekey coordination, restore available identity/membership/key state without revived revoked permissions.
+- P7.2 Root reset (fresh device auth epoch), explicit administrative takeover for Spaces still owned, private and shared rekey coordination, restore available identity/membership/key state without revived revoked permissions or transferred ownership.
 - P7.3 Portable encrypted backup export/restore, optional root secret, local content/pending edits, staged atomic restore and data-only vs identity-reset flows; wrong password/tamper/crash cases.
 - Exit: phrase-only recovery with original devices unavailable and DHT records present, missing-record explicit degraded failure, encrypted backup roundtrip, prior devices rejected after learned reset. No guarantee that unavailable data is recoverable.
 
 ### Phase 8 — Resilience and resource management (P8)
 - P8.1 Proactive repair and randomized resource-aware scheduling; local budgets, platform-aware unrelated network contribution using actual Veilid capabilities; optional ephemeral presence.
-- P8.2 Close G5 checkpoint/GC and 30-day policy, verify recoverable shallow snapshots, tombstone non-resurrection, eligible ACKs, stale-device rebuild and explicit recovery copies. Implement GC journal.
+- P8.2 Harden and stress-test G5 checkpoint/GC already implemented in P4: tombstone non-resurrection, stale-device rebuild, recovery copies, crash-safe journal and retention pressure. Verify local reclamation and obsolete DHT retirement at scale.
 - P8.3 Persistent retries/backoff and fault isolation, local diagnostics/redacted export, long-running stress, storage/battery/throughput profiling. Tune provisional limits with measured evidence; raise ADR for changed product policy.
 - Exit: no silent loss under injected crashes, missed chunks repaired, 30+ day simulated rebuild preserves pending work, GC cannot remove live references, pause/resume and privacy failure behavior verified.
 
-### Phase 9 — Production SDKs (P9)
-- P9.1 Finalize common API and stable error codes, reactive/cancellation and streaming contracts; generated Swift/Kotlin bindings, TypeScript wrapper, Flutter native and web package. API parity tracked across all targets.
+### Phase 9 — Flutter-first production SDK and broader binding compatibility (P9)
+- P9.1 Finalize common API and stable errors; complete Flutter native/web reactive, streaming and lifecycle contracts first. Maintain Swift/Kotlin and TypeScript smoke wrappers and track future parity.
 - P9.2 Reference apps using one shared notes profile (Flutter + TS web) to demonstrate cross-app/device interoperability; Rust example for direct API. Packaging artifacts and integration instructions for each platform.
 - P9.3 CI cross-SDK conformance with live/simulated network, typed/Unicode/64-bit/streaming tests. Browser lifecycle, quota, private routing and dependency limits documented; no mandatory push or central service.
-- Exit: all required SDKs pass documented semantic parity matrix; Flutter mobile/desktop/web builds tested on supported versions; no production support claim for untested targets.
+- Exit: feature-complete Flutter native/web passes semantic and platform tests. Rust and other binding smoke/interoperability tests remain passing; full Swift/Kotlin/TypeScript parity is a subsequent release milestone, not a Flutter-preview blocker. No support claim for untested targets.
 
 ### Phase 10 — Production readiness (P10)
 - P10.1 Close G6 protocol version freeze: registered CDDL, suites, canonical transcripts, compatibility and migration rules, public positive/negative vectors and independent decoding.

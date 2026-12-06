@@ -2,7 +2,7 @@
 
 Status: proposed interface contract implementing approved requirements. Names, language signatures and distribution package IDs are illustrative until API v1. One Rust core, no alternate security/replication implementation for bindings.
 
-The library brand is VeiSpace across all SDKs. Candidate distribution names use the `veispace` stem (Rust, Flutter and npm) and `VeiSpace` (Swift); exact package coordinates and registry availability are not yet confirmed. Existing illustrative API type names remain provisional.
+Flutter native and web are the first feature-complete SDKs. Rust is the shared implementation; maintain Swift/Kotlin/TypeScript build and interoperability compatibility from foundation, with full wrappers delivered later. The library brand is VeiSpace across all SDKs. Candidate distribution names use the `veispace` stem (Rust, Flutter and npm) and `VeiSpace` (Swift); exact package coordinates and registry availability are not yet confirmed. Existing illustrative API type names remain provisional.
 
 ## 1. Target matrix
 
@@ -29,7 +29,8 @@ Opaque typed IDs, no secret-key bytes exposed outside explicit backup/recovery. 
 | Identity | `createIdentity()`, `getIdentity()`, `recover(phrase, options)`, `createLinkRequest()`, `approveLink(request)`, `completeLink()`, `listDevices()`, `revokeDevice(id, mode)` | Explicit linking; phrase shown only in deliberate recovery/creation; fresh keys; root-reset status |
 | User | `getProfile()`, `updateProfile()`, `contactCard()`, `importContact(card)`, `listContacts()`, `removeContact()` | Private User Space synchronization |
 | Space | `create(profileId, name, metadata)`, `get(id)`, `list(query)`, `updateMetadata()`, `leave()`, `delete()`, `status()` | Immutable profile, nonunique mutable name; leave distinct from delete; no cross-doc atomicity |
-| Membership | `listMembers()`, `inviteTargeted(user, role, options)`, `createInviteLink(role, options)`, `acceptInvite()`, `listJoinRequests()`, `approveJoin()`, `revokeInvite()`, `changeRole()`, `removeMember()`, `rotateKeys()`, `upgradeProtocol()` | Online admin precondition and proof checks; returns pending/applied/rekey status; no promise of instantaneous network effect |
+| Membership | `listMembers()`, `inviteTargeted(user, role, options)`, `createInviteLink(role, options)`, `acceptInvite()`, `listJoinRequests()`, `approveJoin()`, `revokeInvite()`, `changeRole()`, `removeMember()`, `rotateKeys()`, `upgradeProtocol()` | Designated administrative device, online precondition and proof checks; returns pending/applied/rekey status; no promise of instantaneous network effect |
+| Administration | `getAdminStatus()`, `transferAdminDevice(targetDevice)`, `transferOwnership(targetUser, targetDevice)`, `recoverAdmin(recoveryInput)` | Proposed async APIs; distinct Owner/admin capability, pending transfer/rekey/conflict, validated root recovery; no ordinary device automatically becomes admin |
 | Document | `create(space, name, metadata)`, `get(ref)`, `list(space, query)`, `readState()`, `transact(operations)`, `updateMetadata()`, `delete()`, `subscribe()` | Guarded document-level commit; stable IDs; native Loro import/export internal; app owns schemas |
 | Attachment | `create(space, byteSource, metadata)`, `open(ref)`, `list(space, query)`, `delete()`, `status()`, `subscribe()` | Immutable bytes, streaming upload/read; full replication; no automatic app reference tracking |
 | Reference | `resolve(SpaceRef|DocumentRef|AttachmentRef|UserRef|DeviceRef)` | Available, not yet available, deleted, inaccessible/unknown (avoid leaking existence where not authorized) |
@@ -38,7 +39,7 @@ Opaque typed IDs, no secret-key bytes exposed outside explicit backup/recovery. 
 | Diagnostics | `getMetrics(scope)`, `getErrors()`, `exportRedactedReport()`, `setLogLevel()`, `retry(scope)` | Local only; no external endpoints |
 | Presence | `setPresence(space, payload, ttl)`, `clearPresence()`, `subscribePresence()` | Optional, disabled by default; expiring, no correctness dependency |
 
-Exact method names are proposals; ensure equivalent capabilities on all SDKs. Admin commands that publish asynchronously must distinguish local validated operation from published/reconciled state. A read handle cannot mutate. Permissions on metadata, self-leave, key rotation and upgrade follow G2. App-controlled document schema versions are metadata, not core enforced read/write versions.
+Exact method names are proposals; ensure equivalent eventual capabilities on all SDKs; deliver complete Flutter API first. Admin commands that publish asynchronously must distinguish local validated operation from published/reconciled state. A read handle cannot mutate. Permissions on metadata, self-leave, key rotation and upgrade follow G2. Expose Owner user separately from current administrative device; do not infer administration from Owner role. App-controlled document schema versions are metadata, not core enforced read/write versions.
 
 ## 4. Document API proposal
 
@@ -80,3 +81,7 @@ Status record should contain connectivity, last observation, local commit fronti
 ## 6. SDK acceptance
 
 For each target, run the same semantic scenario: create/open offline; mutate and read Loro document; subscribe; restart and recover commit; add binary attachment and compare hash; join via authorized identity; synchronize with a different SDK on public Veilid; enforce Read-only and revocation; export/restore supported backup; report degraded state on unavailable network; cancel stream safely. Validate generated bridge/build artifacts, type conversions, Unicode/64-bit values, empty/large arrays, errors, lifecycle and browser quotas. Test Flutter native and web independently at every phase that introduces shared API. Native and WASM must consume same protocol vectors. No API parity claim until matrix passes.
+
+## Flutter-first acceptance additions
+
+Provide distinct `isOwner`, `canAdminister`, `adminDevice`, `authorityStatus` and `rekeyStatus` (names illustrative). Surface admin unavailable, transfer pending, authority conflict, recovery required and rekey pending with actionable typed errors. Local editing remains available when admin unavailable; do not offer ordinary admin controls on a non-designated device. Backup export/import supports app-selected destinations outside Veilid; no cloud-provider integration required. Reject attachments over 5,242,880 original bytes before publication, including streamed and decompressed inputs. Expose checkpoint/pruning status and retention pressure without exposing secrets.

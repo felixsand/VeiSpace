@@ -78,3 +78,23 @@ replica-advertisement = {
   2: [* record-range],
   3: opaque-id         ; republisher device
 }
+
+; Sequential administrative revision, illustrative only. G2 must specify
+; signed generation transitions, predecessor rules and exceptional forks.
+security-revision = {
+  0: opaque-id,       ; Space ID
+  1: opaque-id,       ; administrative generation
+  2: uint,            ; revision sequence
+  3: hash,            ; predecessor digest (genesis form TBD)
+  4: opaque-id,       ; designated device
+  5: uint,            ; operation type (registry TBD)
+  6: bstr             ; operation-specific canonical payload
+}
+admin-recovery = {
+  0: opaque-id,       ; Space ID
+  1: opaque-id,       ; current Owner identity
+  2: hash,            ; referenced authority state
+  3: opaque-id,       ; fresh generation
+  4: opaque-id,       ; replacement device
+  5: bstr             ; root proof and continuity context (TBD)
+}
