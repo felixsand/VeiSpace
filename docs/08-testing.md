@@ -63,3 +63,7 @@ Publish canonical CBOR bytes, invalid encodings, suite/ID derivation vectors, si
 ## Measurements and release criteria
 
 Measure p50/p95 local transaction latency, time to first verified document and full live replica, bytes and DHT operations per MiB, CPU/RSS/WASM heap, attachment throughput, repair traffic, local storage overhead, idle/background activity, battery impact on real mobile targets. Use synthetic 1/5 MiB attachments and 5 MiB + 1 byte rejection, growing notes/task docs and spaces near provisional limits, varied member/device counts, offline duration and network loss. Record device/browser, build/dependency version, network conditions and sample size. Set numeric regression budgets after baseline rather than inventing performance guarantees. Release requires all applicable invariants and conformance tests passing, no unresolved high-severity security defects, platform support evidence, documented limits, G7 review and licensing clearance.
+
+## v0.3.1 evidence record
+
+For each platform/backend combination record four outcomes independently: build, bridge call, application restart with exact restored content, and production credential-backend operation. Use passed, failed, blocked or untested, with versions and configuration. Distinguish orderly shutdown, abrupt process exit, injected backend failure and power loss in durability results. Record quota and eviction separately. For dependency updates, rerun the locked build, binding generation and both restart paths against the candidate lockfiles. See C59–C63 for the acceptance oracles.

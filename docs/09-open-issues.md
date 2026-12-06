@@ -67,3 +67,13 @@ Severity and likelihood are qualitative engineering assessments, not measured pr
 ## Decisions deliberately deferred
 
 The project name is settled: VeiSpace. Exact crate/package names, registry availability and naming/trademark compatibility, exact dependency versions, platform minimum OS/browser versions, specific compression threshold and benchmark targets, CI provider, release cadence and reference application UX. These are engineering choices, not permissions to weaken the architecture. Assign named owners only when team composition is known.
+
+## v0.3.1 gate evidence
+
+| Gate | Additional exit evidence |
+|---|---|
+| G0 | Four platform/backend results under ADR-052 and a complete locked-build validation on dependency changes. A test credential store leaves the production-backend check open. |
+| G2 | Identify the authority and provenance evidence retained after coalescing. Demonstrate rejection before sending any newly unauthorized content in C62. |
+| G5 | Demonstrate atomic recovery, writer exclusion and handover, preservation of both unsent edits in C62, and distinct size and failure measurements in C59–C63. |
+
+Before implementing publication, settle the retention and reauthorization design against C62. The milestone 1 change token identifies pending work locally. Its sufficiency as publication evidence remains open.

@@ -80,3 +80,7 @@ Define precise logical versus stored size, compression accounting, history overh
 ## Out of scope
 
 Custom CRDTs, custom public network, mandatory central services, multi-identity simultaneous operation, additional on-device encryption layer, per-field/document ACLs, selective replication, distributed cross-document transactions, semantic relationship engine, general query engine, persistent notification history, application schema governance, external telemetry, permanent network storage or cryptographic erasure of data already disclosed. No automatic network recovery directory, backup encryption, initial PQ suite, direct-content protocol, presence, or custom network resource scheduler. No production claim until review and validation.
+
+## v0.3.1 acceptance requirements
+
+FR-09/13 and NFR-03/07 incorporate the commit, ownership and pending-work rules in [ADR-052](03-decisions.md#adr-052--local-replica-and-platform-qualification). FR-23 requires callers to distinguish writer contention, storage failure, a size limit and publication blocked by authorization. NFR-04/08 require separate platform evidence and locked dependency-update checks. Under ADR-008, the notes example’s 256 KiB UTF-8 input cap and 2 MiB snapshot cap are local admission limits. They do not establish wire limits.

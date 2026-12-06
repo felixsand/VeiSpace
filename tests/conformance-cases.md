@@ -75,3 +75,15 @@ the pending token. C40/C58 have generated bridge smoke coverage and a browser
 notes restart exercise in `ci/test-web.sh`. Archive, authorization, convergence
 and eviction scenarios in those rows remain open. See
 [the platform evidence matrix](../docs/12-foundation.md#executed-verification).
+
+## v0.3.1 acceptance scenarios
+
+These are acceptance specifications. The [milestone report](../docs/12-foundation.md#executed-verification) records executed coverage.
+
+| ID | Exercise | Required result |
+|---|---|---|
+| C59 | Start from a known committed pair. Interrupt before commit, abort a staged write, inject a backend error, restart after acknowledgement, and test power loss separately. | Rejection preserves the old pair. An interrupted, unacknowledged call recovers one complete pair. Acknowledged success restores the new pair within the qualified backend durability conditions. Record each failure mode separately. |
+| C60 | Race two writable opens on one namespace using separate SDK instances, native processes and browser tabs. Terminate the winning owner while editing, then reopen. | Exactly one writer can mutate. The competitor receives focus, read-only access or busy. Reopening recovers a consistent pair and permits a new writer. |
+| C61 | Qualify a target on its normal backend and repeat after a dependency update. | Record the four ADR-052 outcomes, exact versions and configuration. Regenerate bindings and run both native and browser restart tests on the candidate lockfiles. |
+| C62 | Append two distinguishable edits offline to one document. Exercise the proposed coalescing path, terminate, reopen, then deliver valid revocation evidence before publication. | Both edits remain recoverable locally. No affected content is submitted for publication. The application receives a blocked state with an authorization reason. Repeat without coalescing as a control. |
+| C63 | Hold final visible text constant while growing history through repeated edits. Measure logical bytes, exported snapshot bytes and history independently. Attempt an edit over the snapshot budget and repeat with exhausted backend quota. | Report the applicable failure, preserve the prior readable document and pending intent, and record the measurement method. No silent truncation. |

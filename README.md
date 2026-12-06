@@ -2,7 +2,9 @@
 
 *An open-source, offline-first collaboration engine built on Veilid.*
 
-Engineering specification package | v0.3.0 | 2026-12-06
+Engineering specification package | v0.3.1 | 2026-12-06
+
+The approved v0.3.1 [local replica and qualification contract](docs/03-decisions.md#adr-052--local-replica-and-platform-qualification) applies to all SDKs. The [acceptance scenarios](tests/conformance-cases.md#v031-acceptance-scenarios) identify the evidence required before publication.
 
 ## Milestone 1 implementation
 

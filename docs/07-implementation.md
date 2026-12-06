@@ -126,3 +126,7 @@ Linked ADR/requirement and relevant gate; code and docs updated together; determ
 See [foundation implementation and evidence](12-foundation.md) for the local
 document slice, exact dependency selection, executed checks and outstanding
 gates. The release acceptance criteria above still apply.
+
+### v0.3.1 ordering
+
+Qualify local commits and writer ownership under ADR-052 during P1/P2. Resolve C62 jointly under G2 and G5 before implementing the P4 publisher. Apply the G0 dependency-update rule on every change to the locked dependency set.

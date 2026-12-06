@@ -8,7 +8,7 @@ Use VeiSpace as the project name and `veispace` as the proposed repository/packa
 
 ## Before editing
 
-1. Read README.md, docs/01-requirements.md, docs/02-architecture.md and docs/03-decisions.md. The 51 revised ADRs and docs/11-revision-review.md are product-policy authority; v0.3 supersedes conflicting older wording.
+1. Read README.md, docs/01-requirements.md, docs/02-architecture.md and docs/03-decisions.md. The ADR register, including the approved v0.3.1 addition ADR-052, and docs/11-revision-review.md are product-policy authority; v0.3 supersedes conflicting older wording.
 2. Read docs/07-implementation.md for the next work item and docs/09-open-issues.md for gates. Consult protocol/security/SDK/test specs for the affected component.
 3. Start with Phase 1. No standalone feasibility phase, but test actual dependency APIs and supported targets within implementation. Record exact versions and evidence. Flutter native AND Flutter Web are the first feature-complete SDK. Keep Rust native/WASM and Swift/Kotlin/TypeScript compatibility and smoke builds.
 4. Identify linked requirement/ADR and unresolved gate in every change. If a necessary detail is open, write a concrete design proposal and testable acceptance criteria. Do not silently change approved architecture or enable unsafe network functionality.

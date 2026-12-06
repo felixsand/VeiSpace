@@ -1,6 +1,6 @@
 # VeiSpace — Architecture decision register
 
-Baseline v0.3.0 | 51 numbered decisions (revised in place; see revision review) | 2026-12-06
+Baseline v0.3.1 | 52 numbered decisions | 2026-12-06
 
 Project naming: VeiSpace (approved 2026-12-06). The approved project name is unchanged in v0.3; architectural revisions are tracked in docs/11-revision-review.md.
 
@@ -163,3 +163,13 @@ Each entry preserves the accepted policy, motivation and main consequence. Concr
 ### ADR-051 — Incremental implementation; Flutter Rust Bridge first
 **Decision (v0.3 revision):** Retain ten phases and native/browser WASM compatibility from day one. Flutter Rust Bridge preferred for generated Dart native/web bindings to same Rust API; validate pinned toolchain and bridge compatibility. Flutter first feature-complete SDK; Rust, Swift, Kotlin and TypeScript smoke builds and compatibility from foundation. Mandatory pruning in replication. **Consequence:** No parallel security implementation or untested parity claims; no separate feasibility project.
 
+### ADR-052 — Local replica and platform qualification
+
+Approved in v0.3.1. This decision refines ADR-008, 012, 038, 041, 046, 049 and 051 following the milestone 1 restart tests.
+
+1. **Commit acknowledgement.** Commit a document revision and its pending publication intent in one local transaction before reporting success. On reopen, recover the matching pair. A rejected edit must preserve the previous committed pair. If termination interrupts the call before the caller learns the outcome, reopening may reveal either complete pair. Never expose a mixed pair.
+2. **Writer ownership.** Allow one active writer per application storage namespace across SDK instances, processes and browser tabs. Acquire ownership before opening for mutation and hold it through the last outstanding commit. A competing opener may focus the existing editor, open read-only, or receive a structured busy result. After the owner exits, including abnormal exit, a new owner must be able to resume. Independently stored replicas retain normal CRDT collaboration semantics.
+3. **Platform evidence.** Qualify each OS or browser, SDK and storage backend separately. Record build, bridge invocation, application restart with restored content, and use of the production credential backend as four independent results. Record toolchain and dependency versions, configuration, commands, observed outcomes and any fixture substitutions. Mark unexecuted or blocked checks explicitly.
+4. **Pending publication.** A newer intent may replace an older one only if the retained state preserves all unsent work and enough provenance to reauthorize publication or recover blocked changes. Where this cannot be established, retain the earlier work. Before publication, validate the two-edit restart and revocation scenario C62. G2 governs authorization and provenance. G5 governs local retention and recovery.
+5. **Size accounting.** Measure live logical content using a documented profile encoding (UTF-8 bytes for the notes text), serialized snapshot size using the actual export length, and retained history using a documented Loro history measurement with units, frontier and export mode. Snapshot bytes minus logical bytes is not a history measure. Record backend quota separately. On a budget failure, return a structured limit or storage error and preserve the readable prior state and pending work. Numeric limits from the example remain provisional pending measurements on representative devices.
+6. **Dependency changes.** Review and build the complete locked dependency set. Record matched upstream components and toolchains in the implementation inventory, regenerate bindings and check the resulting diff, then run native and browser restart tests. Report exceptions per target before making a compatibility claim.

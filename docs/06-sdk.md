@@ -85,3 +85,7 @@ For each target, run the same semantic scenario: create/open offline; mutate and
 ## Flutter-first acceptance additions
 
 Provide distinct `isOwner`, `canAdminister`, `adminDevice`, `authorityStatus` and `rekeyStatus` (names illustrative). Surface admin unavailable, transfer pending, authority conflict, recovery required and rekey pending with actionable typed errors. Local editing remains available when admin unavailable; do not offer ordinary admin controls on a non-designated device. Backup export/import supports app-selected destinations outside Veilid; unencrypted archive requires explicit warning about plaintext and keys. No password or cloud-provider integration. Expose identity-admin designation separately from Space admin. Flutter Rust Bridge-generated bindings target the same Rust engine. Reject attachments over 5,242,880 original bytes before publication, including streamed and decompressed inputs. Expose checkpoint/pruning status and retention pressure without exposing secrets.
+
+## Opening the same local replica
+
+All writable entry points must enforce ADR-052 at the storage namespace boundary. An in-process mutex alone cannot arbitrate independent processes or browser tabs. Read-only handles must reject mutations. Successful local save means the document and pending intent were committed. If authorization later blocks publication, expose the reason to the application and keep the affected edits locally recoverable.
