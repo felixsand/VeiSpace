@@ -4,7 +4,13 @@
 
 Engineering specification package | v0.3.0 | 2026-12-06
 
-**Status:** architecture baseline approved; protocol v1 is not frozen. This package is a starting point for implementation, not a released protocol, security audit or running library. VeiSpace is the approved project name. Architecture baseline v0.3 supersedes v0.2.0 on the revised policies and implementation preferences in [docs/11-revision-review.md](docs/11-revision-review.md).
+## Milestone 1 implementation
+
+The local notes example uses the Rust engine through generated Flutter Rust
+Bridge bindings. Build instructions, the tested platform matrix and remaining
+gates are in [the milestone 1 engineering report](docs/12-foundation.md).
+
+**Specification status:** Architecture baseline approved. Protocol v1 and production security review remain open. VeiSpace is the approved project name. Architecture baseline v0.3 supersedes v0.2.0 on the revised policies and implementation preferences in [docs/11-revision-review.md](docs/11-revision-review.md).
 
 ## Mission
 
@@ -48,4 +54,4 @@ Offline editing is not the same as offline delivery. Public DHT persistence is b
 
 ## Distribution intent
 
-Software, bindings, reference apps, protocol schemas and conformance fixtures: MIT OR Apache-2.0. Specification and developer prose: CC BY 4.0. Actual dependency obligations must be reviewed before release; this package is documentation, not a software distribution or grant of third-party rights.
+Software, bindings, reference apps, protocol schemas and conformance fixtures: MIT OR Apache-2.0. Specification and developer prose: CC BY 4.0. Actual dependency obligations must be reviewed before release; third-party components retain their own licenses.

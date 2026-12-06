@@ -1,0 +1,8 @@
+rust_input: crate::api
+rust_root: bindings/flutter
+dart_output: bindings/dart/lib/src/rust
+rust_output: bindings/flutter/src/frb_generated.rs
+default_external_library_loader_web_prefix: pkg/
+stop_on_error: true
+auto_upgrade_dependency: false
+add_mod_to_lib: false

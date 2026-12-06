@@ -1,0 +1,156 @@
+# Milestone 1 — local engine foundation
+
+Scope covers P1 and the local create, edit, commit and restore path of P2.
+Traceability: FR-09/13/23, NFR-03/04/07/08, ADR-009/013/017/021/040/041/046/049/050/051,
+G0 and the local durability portion of G5. This example operates on one local
+note under an application-specific namespace. It has no shared identity,
+membership, authorization, publisher or network replication.
+
+## Build and run
+
+Use the repository root unless a command changes directory. Install rustup,
+Flutter 3.35.7 (Dart 3.9.2), a C/C++ toolchain and pkg-config. Linux Flutter
+also requires clang, CMake, Ninja, GTK 3 development files and an unlocked
+Secret Service keyring. Use a fresh clone with its Cargo and Dart lockfiles.
+
+```sh
+rustup show active-toolchain
+(cd bindings/dart && dart pub get --enforce-lockfile)
+(cd examples/flutter_notes && flutter pub get --enforce-lockfile)
+cargo build --locked --workspace
+cargo test --locked --workspace
+(cd examples/flutter_notes && flutter run -d linux)
+```
+
+Choose **Create document**, enter text, select **Save**, wait for **Saved
+locally**, then quit and relaunch the same application. Startup reads the
+existing snapshot. The application opens storage before enabling writes.
+Errors retain the draft in the running editor.
+
+```sh
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+ci/web.sh
+(cd examples/flutter_notes && flutter build web --no-web-resources-cdn)
+```
+
+Serve the contents of `examples/flutter_notes/build/web` on a secure origin
+(HTTPS or localhost). Send `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. Use the same browser profile and
+origin on restart. The example uses a Web Lock for a single editor per origin.
+Browser storage eviction and user-cleared site data can remove all local state.
+
+The source bundle includes the generated Dart and Rust bindings. Regeneration
+with the pinned tools produced byte-identical files. To regenerate after an API edit:
+
+```sh
+cargo install cargo-expand --version 1.0.118 --locked
+cargo install flutter_rust_bridge_codegen --version 2.11.1 --locked
+flutter_rust_bridge_codegen generate
+ci/check.sh
+ci/test-web.sh
+ci/generate-uniffi.sh
+```
+
+`ci/test-web.sh` uses Python Playwright 1.62.0 and Chromium. Install the browser with
+`python3 -m playwright install chromium` or set `CHROME_BIN` to an installed executable.
+
+## Data path and local format
+
+The Rust core owns Veilid startup/shutdown, optional explicit attach/detach,
+TableStore, and a Loro text document. Startup leaves the engine detached.
+All Flutter calls use one serialized engine instance. Opening a document
+reads the stored bytes and asks Loro to decode a snapshot. Failure stops the
+operation. Creating an existing note returns an error.
+
+A save edits a private working copy and exports a full Loro snapshot. The
+engine stages that snapshot in column 0 and a fresh 16-byte VLD0 change token
+in column 1 of the same TableDB transaction, keyed by the local note ID.
+Only commit success returns success to the caller. Repeated edits coalesce
+to the latest pending snapshot. The marker has no network encoding and
+confers no publication authority. No background operation removes it.
+
+The example caps new text at 256 KiB UTF-8 and stored snapshots at 2 MiB.
+These local limits include retained Loro history in the snapshot budget.
+They are provisional example admission limits under ADR-008. The engine
+does not truncate or compact to make an edit fit. Only locally produced
+snapshots are accepted through the app; the SDK exposes no peer import.
+
+## Dependency inventory
+
+| Component | Pin | Declared license | Capability used |
+|---|---|---|---|
+| veilid-core / veilid-tools | 0.5.7 / 0.5.7 | MPL-2.0 | Typed startup config, explicit lifecycle, ProtectedStore, TableDB transactions, VLD0 entropy |
+| keyvaluedb-sqlite / keyvaluedb-web | 0.1.8 / 0.1.8 | MPL-2.0 OR MIT OR Apache-2.0 | Veilid-selected native SQLite and browser IndexedDB backends |
+| loro / loro-internal | 1.20.0 / 1.20.0 | MIT | LoroText Unicode editing, snapshot export and validated snapshot import |
+| flutter_rust_bridge runtime, generator, Dart package | 2.11.1 | MIT | Generated async Rust, Dart FFI and browser entry points |
+| uniffi | 0.29.4 | MPL-2.0 | Host Swift and Kotlin version-call scaffolding |
+| wasm-bindgen crate and CLI | 0.2.130 | MIT OR Apache-2.0 | Browser and Node glue and TypeScript declaration generation |
+
+The first fresh resolver run selected veilid-tools 0.5.8 for core 0.5.7;
+socket helper signature changes broke compilation. An older Loro facade also
+resolved a newer internal crate with incompatible methods. The final lock
+keeps the matched implementations. Preserve the lockfile and exercise both
+targets on updates. Rust 1.94.0 is pinned with clippy, rustfmt and
+wasm32-unknown-unknown. CI exports the transitive Cargo license inventory
+from `ci/licenses.py`; release notices and redistribution review remain open.
+
+Veilid supplies VLD0 signing, verification, key exchange, hash and AEAD
+operations. Application code uses its native entropy service for change
+tokens. The test uses an ephemeral key pair to exercise signing and rejection
+of altered bytes. No production signature format or encryption suite is frozen.
+Native keyring fallback is disabled in the application. The Rust process test
+explicitly uses Veilid's file fixture in a temporary directory. The pinned
+browser ProtectedStore uses localStorage in the window context; same-origin
+scripts can access it. IndexedDB, quota policy and origin isolation have
+different properties from OS-protected native storage.
+
+## Executed verification
+
+Test host: x86_64 Linux, Rust 1.94.0, Flutter 3.35.7, Dart 3.9.2.
+The browser runtime was Chromium headless shell 140.0.7339.82, using a local
+HTTP origin with isolation headers. The executable evidence below is for this
+source revision. Hosted CI and physical devices were not used.
+
+| Check | Command or entry point | Observed result |
+|---|---|---|
+| Rust workspace | `ci/check.sh` | rustfmt, Clippy with warnings denied, native workspace build and tests passed. Both WASM binding crates built. |
+| Document semantics | `cargo test --locked --workspace` | Four tests passed: Unicode snapshot round-trip, malformed snapshot and oversized edit rejection, native backend capability checks, and post-commit process restart. |
+| Native transaction and restart | Rust child process in `reopen_keeps_latest_snapshot_and_pending_token` | Signed fixture verification passed and altered bytes were rejected. A staged replacement of both columns was rolled back. After the writer exited without shutdown, a fresh engine recovered the last committed text and pending token. |
+| Veilid capabilities | `veilid_local_capabilities` | ProtectedStore save/read/remove passed on the isolated file fixture. Attach/detach succeeded with bootstrap and transport endpoints disabled. Local record key derivation repeated deterministically. DFLT rejected 1,025 subkeys. ValueData accepted 32,768 bytes and rejected 32,769. |
+| Linux Flutter | `flutter analyze`, `flutter build linux --debug`, bundled library with `dart run tool/native_smoke.dart version` | Analysis passed. The application bundle built and the generated native bridge returned the core version. The host blocks Unix sockets used by Secret Service, and production initialization returned a storage startup error here. The example kept writes disabled. The Linux CI job exercises that path in two Dart VMs with an unlocked test-session keyring. |
+| Browser Flutter | `ci/test-web.sh` | The generated web binding saved and restored a note across two Chromium processes sharing a fresh profile. The built Flutter UI independently created, edited and saved text, closed, relaunched and displayed the exact saved text. CanvasKit, app assets and WASM were served locally. |
+| Other SDK smoke | UniFFI 0.29.4 and wasm-bindgen 0.2.130 | Generated Swift and Kotlin bindings compiled and returned 0.3.0 against the Linux shared library using Swift 6.0.3 and Kotlin 2.2.21/JNA 5.15.0. TypeScript 5.9.3 compiled the generated declarations and Node executed the version call. |
+
+The browser and native tests each use real Veilid storage. A successful
+restart checks acknowledged local commits under these conditions. It does
+not measure power-loss guarantees, quota eviction resilience or shared
+authorization. The [Cargo license inventory](foundation-cargo-licenses.csv)
+records the resolved graph across targets and build tools; it is broader
+than the set of libraries linked into any single binary.
+
+## Open gates and next work
+
+- **G0 / platform support.** Record device builds for Android, iOS, macOS
+  and Windows. Validate mobile native initialization, keychain access,
+  suspension and restart. Version-only Swift/Kotlin/TypeScript bridges do
+  not expose document operations. Test storage denial and browser privacy
+  modes on each supported browser before advertising support.
+- **G0 / transport evidence.** The pinned crate has DHT schema, transaction,
+  watch, inspection and deferred-write APIs and mock facilities. Local adapter checks cover attach/detach, key derivation and the value/subkey limits.
+  Controlled multi-node behavior, native deferred queue cancellation, partition
+  outcomes, total-record byte accounting and
+  rehydration have not been qualified. No public DHT exercise is part of the
+  restart tests.
+- **G5 / durability.** Verify pre-commit crash, injected backend failure,
+  disk-full and quota errors, abrupt power loss, multi-process writer ownership,
+  long histories, corruption recovery and browser eviction. The example has a
+  single-writer contract. General multi-writer conflict handling, retention
+  of blocked work, pruning and migration need defined and tested semantics.
+- **G1–G4/G6/G7.** Review native envelope construction, signature transcripts,
+  authority and actor provenance, discovery, recovery, wire interoperability
+  and release obligations as specified in the gate register. Keep local
+  fixtures ineligible for publication.
+
+The next ordered work is to close outstanding P1 platform evidence and G5
+local failure cases, then extend the local catalog. Distributed synchronization
+requires the separate security, discovery and durability gates.

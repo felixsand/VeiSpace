@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VeiSpace Notes</title>
+</head>
+<body>
+<script>
+  if (!navigator.locks || !window.crossOriginIsolated) {
+    document.body.textContent = 'Open this example on a secure, cross-origin isolated origin with Web Locks support.';
+  } else {
+    navigator.locks.request('veispace_notes_v1', {ifAvailable: true}, lock => {
+      if (!lock) {
+        document.body.textContent = 'This note is already open in another tab.';
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'flutter_bootstrap.js';
+      document.head.appendChild(script);
+      return new Promise(() => {}); // Release automatically when the page closes.
+    });
+  }
+</script>
+</body>
+</html>

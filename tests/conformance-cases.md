@@ -66,3 +66,12 @@ Status: test specifications, not executed tests. Fixtures shall record inputs, c
 ## Fixture format proposal
 
 Each test case includes `id`, `protocol_major`, `suite`, `object_format`, `seed`, `input_files`, `steps`, `delivery_order`, `expected_state`, `expected_error`, `invariants`, `gate` and fixture hash. Keep binary `.cbor`, `.bin` and expected JSON diagnostic forms; test-only deterministic randomness must never be selectable in production. Freeze exact serialization and cryptographic fixtures only after reviewed constructions and deterministic rules exist.
+
+### Milestone 1 evidence
+
+C07 has partial executable coverage in the Rust core process-restart test.
+It verifies rollback and abrupt exit after an acknowledged commit, including
+the pending token. C40/C58 have generated bridge smoke coverage and a browser
+notes restart exercise in `ci/test-web.sh`. Archive, authorization, convergence
+and eviction scenarios in those rows remain open. See
+[the platform evidence matrix](../docs/12-foundation.md#executed-verification).

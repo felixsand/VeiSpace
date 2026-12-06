@@ -1,0 +1,13 @@
+name: veispace_notes
+description: Local VeiSpace document example
+publish_to: none
+version: 0.3.0
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  veispace_sdk:
+    path: ../../bindings/dart
+flutter:
+  uses-material-design: true

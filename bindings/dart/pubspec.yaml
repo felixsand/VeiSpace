@@ -1,0 +1,8 @@
+name: veispace_sdk
+description: Generated Flutter Rust Bridge bindings for the local VeiSpace engine.
+publish_to: none
+version: 0.3.0
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+dependencies:
+  flutter_rust_bridge: 2.11.1

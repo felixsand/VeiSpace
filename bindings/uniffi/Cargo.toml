@@ -1,0 +1,21 @@
+[package]
+name = "veispace_uniffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+veispace.workspace = true
+uniffi = "=0.29.4"
+
+[features]
+generator = ["uniffi/cli"]
+
+[[bin]]
+name = "veispace-bindgen"
+path = "src/bin/generate.rs"
+required-features = ["generator"]

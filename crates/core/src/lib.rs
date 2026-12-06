@@ -1,0 +1,266 @@
+mod document;
+
+use document::Document;
+use std::sync::Arc;
+use thiserror::Error;
+use veilid_core::{api_startup, TableDB, VeilidAPI, VeilidConfig, CRYPTO_KIND_VLD0};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const NOTE: &[u8] = b"example-note";
+const SNAPSHOT: u32 = 0;
+const PENDING: u32 = 1;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("Veilid startup failed")]
+    Startup,
+    #[error("Veilid cryptographic service unavailable")]
+    Crypto,
+    #[error("Storage unavailable or transaction failed")]
+    Storage,
+    #[error("Document already exists")]
+    Exists,
+    #[error("Create the document first")]
+    Missing,
+    #[error("Stored document could not be restored")]
+    InvalidSnapshot,
+    #[error("Local example document limit exceeded")]
+    Limit,
+    #[error("Document edit failed")]
+    Edit,
+    #[error("Network lifecycle transition failed")]
+    Lifecycle,
+}
+
+/// Single-writer local example profile. Never attach implicitly.
+pub struct Engine {
+    api: VeilidAPI,
+    table: TableDB,
+}
+
+impl Engine {
+    pub async fn start(directory: Option<&str>) -> Result<Self, Error> {
+        let mut config = VeilidConfig::new("VeiSpaceNotes", "VeiSpace", "org", directory, None);
+        config.namespace = "veispace_notes_v1".to_owned();
+        config.protected_store.allow_insecure_fallback = false;
+        Self::open(config).await
+    }
+
+    async fn open(config: VeilidConfig) -> Result<Self, Error> {
+        let api = api_startup(Arc::new(|_| {}), config)
+            .await
+            .map_err(|_| Error::Startup)?;
+        let result = async {
+            drop(api.protected_store().map_err(|_| Error::Storage)?);
+            let table = api
+                .table_store()
+                .map_err(|_| Error::Storage)?
+                .open("local_notes_v1", 2)
+                .await
+                .map_err(|_| Error::Storage)?;
+            Ok(table)
+        }
+        .await;
+        match result {
+            Ok(table) => Ok(Self { api, table }),
+            Err(error) => {
+                api.shutdown().await;
+                Err(error)
+            }
+        }
+    }
+
+    pub async fn attach(&self) -> Result<(), Error> {
+        self.api.attach().await.map_err(|_| Error::Lifecycle)
+    }
+
+    pub async fn detach(&self) -> Result<(), Error> {
+        self.api.detach().await.map_err(|_| Error::Lifecycle)
+    }
+
+    pub async fn shutdown(self) {
+        drop(self.table);
+        self.api.shutdown().await;
+    }
+
+    async fn load(&self) -> Result<Option<Document>, Error> {
+        self.table
+            .load(SNAPSHOT, NOTE)
+            .await
+            .map_err(|_| Error::Storage)?
+            .as_deref()
+            .map(Document::restore)
+            .transpose()
+    }
+
+    pub async fn read(&self) -> Result<Option<String>, Error> {
+        Ok(self.load().await?.map(|doc| doc.contents()))
+    }
+
+    pub async fn create(&mut self) -> Result<(), Error> {
+        if self.load().await?.is_some() {
+            return Err(Error::Exists);
+        }
+        self.persist(&Document::new()).await
+    }
+
+    pub async fn edit(&mut self, value: &str) -> Result<(), Error> {
+        let doc = self.load().await?.ok_or(Error::Missing)?;
+        doc.replace(value)?;
+        self.persist(&doc).await
+    }
+
+    async fn persist(&self, doc: &Document) -> Result<(), Error> {
+        let bytes = doc.snapshot()?;
+        // A fresh local change token identifies the latest unsent snapshot.
+        let token = self
+            .api
+            .crypto()
+            .map_err(|_| Error::Crypto)?
+            .get(CRYPTO_KIND_VLD0)
+            .ok_or(Error::Crypto)?
+            .random_bytes(16);
+        let tx = self.table.transact();
+        if tx.store(SNAPSHOT, NOTE, &bytes).await.is_err()
+            || tx.store(PENDING, NOTE, &token).await.is_err()
+        {
+            tx.rollback();
+            return Err(Error::Storage);
+        }
+        tx.commit().await.map_err(|_| Error::Storage)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn veilid_local_capabilities() {
+        use veilid_core::{DHTSchema, ValueData};
+
+        let root = tempfile::tempdir().unwrap();
+        let mut config = VeilidConfig::new(
+            "VeiSpaceCaps",
+            "VeiSpace",
+            "org",
+            root.path().to_str(),
+            None,
+        );
+        config.protected_store.always_use_insecure_storage = true;
+        config.network.routing_table.bootstrap.clear();
+        config.network.upnp = false;
+        config.network.protocol.udp.enabled = false;
+        config.network.protocol.tcp.connect = false;
+        config.network.protocol.tcp.listen = false;
+        config.network.protocol.ws.connect = false;
+        config.network.protocol.ws.listen = false;
+        let engine = Engine::open(config).await.unwrap();
+        {
+            let store = engine.api.protected_store().unwrap();
+            store.save_user_secret("probe", b"fixture").unwrap();
+            assert_eq!(
+                store.load_user_secret("probe").unwrap().as_deref(),
+                Some(b"fixture".as_slice())
+            );
+            assert!(store.remove_user_secret("probe").unwrap());
+        }
+        let owner = engine
+            .api
+            .crypto()
+            .unwrap()
+            .get(CRYPTO_KIND_VLD0)
+            .unwrap()
+            .generate_keypair()
+            .key();
+        assert!(ValueData::new(vec![0; 32768], owner.clone()).is_ok());
+        assert!(ValueData::new(vec![0; 32769], owner.clone()).is_err());
+        assert!(DHTSchema::dflt(1025).is_err());
+        let schema = DHTSchema::dflt(1024).unwrap();
+        let key = engine
+            .api
+            .get_dht_record_key(schema.clone(), owner.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            key,
+            engine
+                .api
+                .get_dht_record_key(schema, owner, None)
+                .await
+                .unwrap()
+        );
+        engine.attach().await.unwrap();
+        engine.detach().await.unwrap();
+        engine.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reopen_keeps_latest_snapshot_and_pending_token() {
+        let root = tempfile::tempdir().unwrap();
+        let child_path = std::env::var("VEISPACE_TEST_COMMIT_PATH").ok();
+        let path = child_path.as_deref().or_else(|| root.path().to_str());
+        let mut config = VeilidConfig::new("VeiSpaceTest", "VeiSpace", "org", path, None);
+        // Ephemeral test fixture with no OS keyring or network attachment.
+        config.protected_store.always_use_insecure_storage = true;
+        if child_path.is_none() {
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::reopen_keeps_latest_snapshot_and_pending_token",
+                ])
+                .env("VEISPACE_TEST_COMMIT_PATH", root.path())
+                .status()
+                .unwrap();
+            assert!(child.success());
+            let engine = Engine::open(config).await.unwrap();
+            assert_eq!(
+                engine.read().await.unwrap().as_deref(),
+                Some("committed 🌲")
+            );
+            assert_eq!(
+                engine
+                    .table
+                    .load(PENDING, NOTE)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .len(),
+                16
+            );
+            engine.shutdown().await;
+            return;
+        }
+        let mut engine = Engine::open(config).await.unwrap();
+        {
+            let crypto = engine.api.crypto().unwrap();
+            let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+            let keys = suite.generate_keypair();
+            let signature = suite.sign(&keys.key(), &keys.secret(), b"fixture").unwrap();
+            assert!(suite.verify(&keys.key(), b"fixture", &signature).unwrap());
+            assert!(!suite.verify(&keys.key(), b"changed", &signature).unwrap());
+        }
+        assert_eq!(engine.read().await.unwrap(), None);
+        engine.create().await.unwrap();
+        assert!(matches!(engine.create().await, Err(Error::Exists)));
+        engine.edit("committed 🌲").await.unwrap();
+        let pending = engine.table.load(PENDING, NOTE).await.unwrap().unwrap();
+        assert_eq!(pending.len(), 16);
+        let abandoned = engine.table.transact();
+        abandoned
+            .store(SNAPSHOT, NOTE, b"uncommitted")
+            .await
+            .unwrap();
+        abandoned
+            .store(PENDING, NOTE, b"uncommitted")
+            .await
+            .unwrap();
+        abandoned.rollback();
+        assert_eq!(
+            engine.table.load(PENDING, NOTE).await.unwrap(),
+            Some(pending)
+        );
+        // Terminate after success without running destructors or Veilid shutdown.
+        std::process::exit(0);
+    }
+}

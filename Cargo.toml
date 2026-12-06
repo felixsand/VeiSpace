@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/core", "bindings/flutter", "bindings/uniffi", "bindings/wasm"]
+resolver = "2"
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+veispace = { path = "crates/core" }
+veilid-core = { version = "=0.5.7", default-features = false }
+loro = "=1.20.0"
+flutter_rust_bridge = "=2.11.1"

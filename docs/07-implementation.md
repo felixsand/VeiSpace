@@ -120,3 +120,9 @@ This layout is not mandated to use one crate per concern; consolidate modules in
 ## Definition of done for any work item
 
 Linked ADR/requirement and relevant gate; code and docs updated together; deterministic tests for success/failure; formatting/lint and applicable native/WASM/bridge checks pass; no secrets/production telemetry; errors and resource bounds documented; migrations/backward compatibility assessed; open issues explicitly recorded; review evidence attached. Do not label placeholders as completed features. A production release requires G7 regardless of phase completion.
+
+### Milestone 1 implementation record
+
+See [foundation implementation and evidence](12-foundation.md) for the local
+document slice, exact dependency selection, executed checks and outstanding
+gates. The release acceptance criteria above still apply.
