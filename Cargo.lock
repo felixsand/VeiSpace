@@ -4552,12 +4552,16 @@ dependencies = [
 name = "veispace"
 version = "0.3.0"
 dependencies = [
+ "futures",
  "getrandom 0.2.17",
+ "js-sys",
  "loro",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "veilid-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

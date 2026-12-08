@@ -154,3 +154,37 @@ than the set of libraries linked into any single binary.
 The next ordered work is to close outstanding P1 platform evidence and G5
 local failure cases, then extend the local catalog. Distributed synchronization
 requires the separate security, discovery and durability gates.
+
+## Follow-up implementation — local writer ownership (ADR-052 / C60)
+
+The Rust engine acquires ownership before Veilid startup. Native builds take a
+nonblocking OS file lock in the configured TableStore directory for the
+namespace. The lock file stays in place across restarts. Ownership follows
+the open file handle, so an abandoned file does not prevent reopening after a
+process exit. Browser builds use an exclusive, immediately available Web Lock
+for the namespace on the current origin. Closing the tab releases it. Normal
+shutdown holds ownership through Veilid shutdown. An unavailable lock service
+prevents opening for writes.
+
+Rust callers receive `Error::Busy` on contention. The generated Flutter
+`tryInitialize()` returns false for contention and throws for other startup
+failures. The existing `initialize()` keeps its success/error contract.
+Repeated initialization of the same Flutter engine is idempotent and all its
+document calls remain serialized. Separate native processes and browser tabs
+must acquire their own ownership before writing. Native storage must reside
+on a filesystem that supports OS file locks. All writers must use this engine
+version for native exclusion to apply.
+
+C60 coverage is in the native restart test and `ci/browser_smoke.py`. The
+native test attempts a second engine open and a competing child-process open
+while the owner is alive, then checks the committed document after abrupt
+owner exit. The browser test opens a second editor, observes contention, closes
+the owner and reopens the contender to read the saved text. These checks cover
+ownership and handover for the notes namespace. C62 publication authorization
+remains open.
+
+Executed on 2026-12-07: `ci/check.sh` passed (format, Clippy, native builds,
+four Rust tests and both WASM binding builds). Flutter analyze and the Linux
+debug bundle build passed. The native Dart bridge returned the core version.
+`ci/test-web.sh` passed the generated-binding restart test and Flutter editor
+contention, handover and process-restart checks in Chromium.

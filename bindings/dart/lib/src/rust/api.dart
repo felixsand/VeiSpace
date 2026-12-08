@@ -10,6 +10,9 @@ Future<String> engineVersion() => RustLib.instance.api.crateApiEngineVersion();
 
 Future<void> initialize() => RustLib.instance.api.crateApiInitialize();
 
+/// Returns false when another writer owns the local replica.
+Future<bool> tryInitialize() => RustLib.instance.api.crateApiTryInitialize();
+
 Future<String?> readNote() => RustLib.instance.api.crateApiReadNote();
 
 Future<void> createNote() => RustLib.instance.api.crateApiCreateNote();

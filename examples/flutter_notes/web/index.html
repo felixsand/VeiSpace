@@ -11,16 +11,9 @@
   if (!navigator.locks || !window.crossOriginIsolated) {
     document.body.textContent = 'Open this example on a secure, cross-origin isolated origin with Web Locks support.';
   } else {
-    navigator.locks.request('veispace_notes_v1', {ifAvailable: true}, lock => {
-      if (!lock) {
-        document.body.textContent = 'This note is already open in another tab.';
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = 'flutter_bootstrap.js';
-      document.head.appendChild(script);
-      return new Promise(() => {}); // Release automatically when the page closes.
-    });
+    const script = document.createElement('script');
+    script.src = 'flutter_bootstrap.js';
+    document.head.appendChild(script);
   }
 </script>
 </body>

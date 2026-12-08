@@ -9,11 +9,24 @@ pub async fn engine_version() -> String {
 }
 
 pub async fn initialize() -> Result<()> {
+    if try_initialize().await? {
+        Ok(())
+    } else {
+        Err(veispace::Error::Busy.into())
+    }
+}
+
+/// Returns false when another writer owns the local replica.
+pub async fn try_initialize() -> Result<bool> {
     let mut slot = ENGINE.lock().await;
     if slot.is_none() {
-        *slot = Some(Engine::start(None).await?);
+        match Engine::start(None).await {
+            Ok(engine) => *slot = Some(engine),
+            Err(veispace::Error::Busy) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
 pub async fn read_note() -> Result<Option<String>> {

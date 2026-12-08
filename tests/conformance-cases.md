@@ -87,3 +87,6 @@ These are acceptance specifications. The [milestone report](../docs/12-foundatio
 | C61 | Qualify a target on its normal backend and repeat after a dependency update. | Record the four ADR-052 outcomes, exact versions and configuration. Regenerate bindings and run both native and browser restart tests on the candidate lockfiles. |
 | C62 | Append two distinguishable edits offline to one document. Exercise the proposed coalescing path, terminate, reopen, then deliver valid revocation evidence before publication. | Both edits remain recoverable locally. No affected content is submitted for publication. The application receives a blocked state with an authorization reason. Repeat without coalescing as a control. |
 | C63 | Hold final visible text constant while growing history through repeated edits. Measure logical bytes, exported snapshot bytes and history independently. Attempt an edit over the snapshot budget and repeat with exhausted backend quota. | Report the applicable failure, preserve the prior readable document and pending intent, and record the measurement method. No silent truncation. |
+
+C60 is implemented for the notes namespace in the Linux process-restart test
+and Chromium two-tab editor test. See the [writer ownership implementation record](../docs/12-foundation.md#follow-up-implementation--local-writer-ownership-adr-052--c60).

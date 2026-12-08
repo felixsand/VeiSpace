@@ -1,4 +1,5 @@
 mod document;
+mod writer;
 
 use document::Document;
 use std::sync::Arc;
@@ -12,6 +13,8 @@ const PENDING: u32 = 1;
 
 #[derive(Debug, Error)]
 pub enum Error {
+    #[error("Local replica already has a writer")]
+    Busy,
     #[error("Veilid startup failed")]
     Startup,
     #[error("Veilid cryptographic service unavailable")]
@@ -36,6 +39,7 @@ pub enum Error {
 pub struct Engine {
     api: VeilidAPI,
     table: TableDB,
+    writer: writer::Writer,
 }
 
 impl Engine {
@@ -47,6 +51,7 @@ impl Engine {
     }
 
     async fn open(config: VeilidConfig) -> Result<Self, Error> {
+        let writer = writer::Writer::acquire(&config).await?;
         let api = api_startup(Arc::new(|_| {}), config)
             .await
             .map_err(|_| Error::Startup)?;
@@ -62,7 +67,7 @@ impl Engine {
         }
         .await;
         match result {
-            Ok(table) => Ok(Self { api, table }),
+            Ok(table) => Ok(Self { api, table, writer }),
             Err(error) => {
                 api.shutdown().await;
                 Err(error)
@@ -81,6 +86,7 @@ impl Engine {
     pub async fn shutdown(self) {
         drop(self.table);
         self.api.shutdown().await;
+        self.writer.release().await;
     }
 
     async fn load(&self) -> Result<Option<Document>, Error> {
@@ -203,6 +209,10 @@ mod tests {
         let mut config = VeilidConfig::new("VeiSpaceTest", "VeiSpace", "org", path, None);
         // Ephemeral test fixture with no OS keyring or network attachment.
         config.protected_store.always_use_insecure_storage = true;
+        if std::env::var_os("VEISPACE_CONTENDER").is_some() {
+            assert!(matches!(Engine::open(config).await, Err(Error::Busy)));
+            return;
+        }
         if child_path.is_none() {
             let child = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
@@ -231,7 +241,8 @@ mod tests {
             engine.shutdown().await;
             return;
         }
-        let mut engine = Engine::open(config).await.unwrap();
+        let mut engine = Engine::open(config.clone()).await.unwrap();
+        assert!(matches!(Engine::open(config).await, Err(Error::Busy)));
         {
             let crypto = engine.api.crypto().unwrap();
             let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
@@ -260,6 +271,15 @@ mod tests {
             engine.table.load(PENDING, NOTE).await.unwrap(),
             Some(pending)
         );
+        let contender = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::reopen_keeps_latest_snapshot_and_pending_token",
+            ])
+            .env("VEISPACE_CONTENDER", "1")
+            .status()
+            .unwrap();
+        assert!(contender.success());
         // Terminate after success without running destructors or Veilid shutdown.
         std::process::exit(0);
     }

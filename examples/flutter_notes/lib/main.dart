@@ -25,7 +25,11 @@ class _NotePageState extends State<NotePage> {
   Future<void> open() async {
     await perform(() async {
       await engine.RustLib.init();
-      await engine.initialize();
+      if (!await engine.tryInitialize()) {
+        status =
+            'This note is open in another session. Close it and reopen here.';
+        return;
+      }
       final note = await engine.readNote();
       if (!mounted) return;
       text.text = note ?? '';

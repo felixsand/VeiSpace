@@ -50,6 +50,14 @@ def check_restart(chromium, root, entry):
                             assert page.evaluate("window.smokeResult") == "passed"
                         else:
                             check_editor(page, phase)
+                            if phase == "write":
+                                contender = context.new_page()
+                                contender.goto(page.url)
+                                contender.locator("flt-semantics-placeholder").dispatch_event("click")
+                                expect(contender.get_by_text("This note is open in another session.", exact=False)).to_be_visible()
+                                page.close()
+                                contender.reload()
+                                check_editor(contender, "read")
                         print(f"{root} {phase} passed", flush=True)
                     finally:
                         context.close()
