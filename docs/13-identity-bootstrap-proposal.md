@@ -110,3 +110,16 @@ activation when either record is absent or verification fails; actual
 cross-store interruption recovery and public credential persistence remain
 unimplemented. Do not silently delete orphaned secrets or overwrite an
 existing identity. Production activation remains blocked by review.
+
+### Batch 03 — persistent fixture and registry semantics
+
+Candidate public tuple in TableStore contains root/device keys and two proofs;
+ProtectedStore holds only device secret. Reopen checks both records, keypair
+and signatures before Ready. Secret-only state remains interrupted; malformed
+or mismatched state blocks activation. Test uses orderly shutdown/reopen, not
+process termination. Storage errors are not fully modeled. Public tuple is
+fixture-only, not a bounded production decoder. Registry semantic model uses
+synthetic device IDs, bounded history, one admin, targeted revocation and
+explicit transfer; caller authentication and successor acceptance are not yet
+implemented. No network use, reset reconciliation, or production integration.
+G1/G2/G4 remain open (ADR-009/030/031/051).

@@ -431,3 +431,13 @@ Rust tooling unavailable in authoring environment: compilation, formatting,
 Clippy and runtime tests not executed. Expected 20 native and 11 browser
 cases. Actual credential persistence, restart/crash tests, secure platform
 handles, registered identity IDs and production activation remain pending.
+
+### Batch 03 — persistence and registry candidate
+
+Batch 02 user qualification: 20 native, 200 parallel, 11 browser tests passed.
+Added two fixture tests for orderly restart across the two-store bootstrap
+boundary and single-admin registry semantics. No dependency or production API
+changes. Rust unavailable in authoring environment; fmt, Clippy, compilation
+and runtime qualification pending. Expected 22 native and 13 browser tests.
+Actual process crash, signed registry evidence, successor acceptance, root
+reset and integration with Space authority remain outstanding; G1/G2/G4 open.

@@ -201,3 +201,209 @@ fn interrupted_bootstrap_fails_closed() {
     assert_eq!(bootstrap_state(true, true, false), Invalid);
     assert_eq!(bootstrap_state(true, true, true), Ready);
 }
+
+// Separate fixture namespace; no production identity records are read or written.
+const PUBLIC_SLOT: &[u8] = b"fixture-identity-public-v1";
+type PublicRecord = (PublicKey, PublicKey, Signature, Signature);
+
+async fn inspect_bootstrap(engine: &Engine) -> BootstrapState {
+    let store = engine.api.protected_store().unwrap();
+    let secret = store.load_user_secret(SLOT).unwrap().map(Zeroizing::new);
+    let record = engine
+        .table
+        .load_json::<PublicRecord>(SNAPSHOT, PUBLIC_SLOT)
+        .await;
+    let Ok(record) = record else {
+        return BootstrapState::Invalid;
+    };
+    let verified = match (&secret, &record) {
+        (Some(secret), Some((root, device, auth, possession))) if secret.len() == 32 => {
+            let crypto = engine.api.crypto().unwrap();
+            let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+            let key = SecretKey::new(CRYPTO_KIND_VLD0, BareSecretKey::new(secret.as_slice()));
+            root.kind() == CRYPTO_KIND_VLD0
+                && device.kind() == CRYPTO_KIND_VLD0
+                && root != device
+                && suite.validate_keypair(device, &key).unwrap_or(false)
+                && suite
+                    .verify(
+                        root,
+                        &transcript(root, device, "veispace.fixture.identity.authorize"),
+                        auth,
+                    )
+                    .unwrap_or(false)
+                && suite
+                    .verify(
+                        device,
+                        &transcript(root, device, "veispace.fixture.identity.possession"),
+                        possession,
+                    )
+                    .unwrap_or(false)
+        }
+        _ => false,
+    };
+    bootstrap_state(secret.is_some(), record.is_some(), verified)
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), tokio::test)]
+async fn persisted_bootstrap_reopens_and_rejects_mismatch() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = tempfile::tempdir().unwrap();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut config = VeilidConfig::new(
+        "VeiSpaceIdentityRestart",
+        "VeiSpace",
+        "org",
+        dir.path().to_str(),
+        None,
+    );
+    #[cfg(target_arch = "wasm32")]
+    let mut config = VeilidConfig {
+        program_name: "VeiSpaceIdentityRestart".into(),
+        ..VeilidConfig::default()
+    };
+    config.namespace = "veispace_identity_restart_fixture".into();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        config.protected_store.always_use_insecure_storage = true;
+    }
+    let engine = Engine::open(config.clone()).await.unwrap();
+    assert_eq!(inspect_bootstrap(&engine).await, BootstrapState::Empty);
+    let record = {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let root = suite.generate_keypair();
+        let device = suite.generate_keypair();
+        let auth = suite
+            .sign(
+                &root.key(),
+                &root.secret(),
+                &transcript(
+                    &root.key(),
+                    &device.key(),
+                    "veispace.fixture.identity.authorize",
+                ),
+            )
+            .unwrap();
+        let proof = suite
+            .sign(
+                &device.key(),
+                &device.secret(),
+                &transcript(
+                    &root.key(),
+                    &device.key(),
+                    "veispace.fixture.identity.possession",
+                ),
+            )
+            .unwrap();
+        engine
+            .api
+            .protected_store()
+            .unwrap()
+            .save_user_secret(SLOT, device.secret().ref_value().as_ref())
+            .unwrap();
+        (root.key(), device.key(), auth, proof)
+    };
+    engine.shutdown().await;
+    let engine = Engine::open(config.clone()).await.unwrap();
+    assert_eq!(
+        inspect_bootstrap(&engine).await,
+        BootstrapState::Interrupted
+    );
+    engine
+        .table
+        .store_json(SNAPSHOT, PUBLIC_SLOT, &record)
+        .await
+        .unwrap();
+    engine.shutdown().await;
+    let engine = Engine::open(config).await.unwrap();
+    assert_eq!(inspect_bootstrap(&engine).await, BootstrapState::Ready);
+    let mut bad = record;
+    bad.3 = bad.2.clone();
+    engine
+        .table
+        .store_json(SNAPSHOT, PUBLIC_SLOT, &bad)
+        .await
+        .unwrap();
+    assert_eq!(inspect_bootstrap(&engine).await, BootstrapState::Invalid);
+    assert!(engine
+        .api
+        .protected_store()
+        .unwrap()
+        .remove_user_secret(SLOT)
+        .unwrap());
+    assert_eq!(inspect_bootstrap(&engine).await, BootstrapState::Invalid);
+    engine.table.delete(SNAPSHOT, PUBLIC_SLOT).await.unwrap();
+    assert_eq!(inspect_bootstrap(&engine).await, BootstrapState::Empty);
+    engine.shutdown().await;
+}
+
+// Candidate semantic registry. Authentication is a separate prerequisite;
+// this model does not accept network input or claim signed-chain finality.
+struct Registry {
+    admin: u8,
+    active: Vec<u8>,
+    seen: Vec<u8>,
+    sequence: u64,
+}
+
+impl Registry {
+    fn new(admin: u8) -> Self {
+        Self {
+            admin,
+            active: vec![admin],
+            seen: vec![admin],
+            sequence: 0,
+        }
+    }
+
+    fn apply(&mut self, issuer: u8, sequence: u64, op: RegistryOp) -> bool {
+        if issuer != self.admin || self.sequence.checked_add(1) != Some(sequence) {
+            return false;
+        }
+        match op {
+            RegistryOp::Link(device) if !self.seen.contains(&device) && self.seen.len() < 32 => {
+                self.active.push(device);
+                self.seen.push(device);
+            }
+            RegistryOp::Revoke(device) if device != self.admin && self.active.contains(&device) => {
+                self.active.retain(|id| *id != device);
+            }
+            RegistryOp::Transfer(device)
+                if device != self.admin && self.active.contains(&device) =>
+            {
+                self.admin = device;
+            }
+            _ => return false,
+        }
+        self.sequence = sequence;
+        true
+    }
+}
+
+enum RegistryOp {
+    Link(u8),
+    Revoke(u8),
+    Transfer(u8),
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn registry_single_admin_targeted_revocation_and_transfer() {
+    use RegistryOp::*;
+    let mut registry = Registry::new(1);
+    assert!(registry.apply(1, 1, Link(2)));
+    assert!(!registry.apply(2, 2, Link(3)));
+    assert!(registry.apply(1, 2, Link(3)));
+    assert!(!registry.apply(1, 3, Revoke(1)));
+    assert!(registry.apply(1, 3, Revoke(2)));
+    assert!(registry.active.contains(&3));
+    assert!(!registry.apply(1, 4, Link(2)));
+    assert!(!registry.apply(1, 4, Transfer(2)));
+    assert!(registry.apply(1, 4, Transfer(3)));
+    assert!(!registry.apply(1, 5, Link(4)));
+    assert!(!registry.apply(3, 6, Link(4)));
+    assert!(registry.apply(3, 5, Link(4)));
+    assert!(!registry.apply(3, 5, Revoke(1)));
+}

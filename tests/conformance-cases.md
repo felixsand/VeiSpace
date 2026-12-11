@@ -146,3 +146,9 @@ qualification still open.
   the state model. Real interrupted writes and restart recovery remain future
   integration tests. Native fixture disk and browser localStorage are not
   evidence of secure keychain persistence.
+
+Batch 03 candidate cases: orderly reopen with secret-only interruption,
+verified public credential activation, substituted proof and missing secret;
+registry unauthorized issuer, sequence gap/replay, targeted revocation,
+revoked-device reuse rejection and explicit admin transfer. Actual process
+crash and authenticated registry transitions remain planned, not executed.
