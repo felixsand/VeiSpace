@@ -1,10 +1,16 @@
 //! Local candidate only: no registered wire format or network sender.
 use super::*;
 use crate::authority_window::{Admission, AuthorityWindow};
-use veilid_core::{CryptoSystem, KeyPair, Nonce, PublicKey, SharedSecret, Signature};
+use veilid_core::{
+    BareSharedSecret, CryptoSystem, KeyPair, Nonce, PublicKey, SharedSecret, Signature,
+};
 
 const CHUNK: usize = 256;
 const MAX: usize = 4096;
+const STATE: &[u8] = b"fixture-authority-state-v1";
+const EPOCH_SLOT: &str = "fixture_epoch_v1";
+type Evidence = (PublicKey, Signature, Signature);
+type State = (PublicKey, Vec<Evidence>);
 const SLOT: &[u8] = b"fixture-encrypted-outbox-v1";
 
 struct Authority {
@@ -80,6 +86,41 @@ impl Authority {
     fn permits(&self, publisher: &PublicKey) -> bool {
         !self.blocked && publisher == &self.admin
     }
+}
+
+// Replay from an independently trusted genesis, never from a cached head.
+fn restore(suite: &dyn CryptoSystem, genesis: &PublicKey, state: &State) -> Option<Authority> {
+    if &state.0 != genesis || state.1.len() > 32 {
+        return None;
+    }
+    let mut authority = Authority::new([1; 32], genesis.clone(), [2; 32]);
+    for (next, proof, acceptance) in &state.1 {
+        if !authority.transfer(suite, next, proof, acceptance) {
+            return None;
+        }
+    }
+    Some(authority)
+}
+
+async fn recover(engine: &Engine, genesis: &PublicKey) -> Option<Vec<u8>> {
+    let state: State = engine.table.load_json(SNAPSHOT, STATE).await.ok()??;
+    let record: Record = engine.table.load_json(SNAPSHOT, SLOT).await.ok()??;
+    let secret = zeroize::Zeroizing::new(
+        engine
+            .api
+            .protected_store()
+            .ok()?
+            .load_user_secret(EPOCH_SLOT)
+            .ok()??,
+    );
+    if secret.len() != 32 {
+        return None;
+    }
+    let key = SharedSecret::new(CRYPTO_KIND_VLD0, BareSharedSecret::new(secret.as_slice()));
+    let crypto = engine.api.crypto().ok()?;
+    let suite = crypto.get(CRYPTO_KIND_VLD0)?;
+    let authority = restore(&*suite, genesis, &state)?;
+    open(&*suite, &authority, &key, &record)
 }
 
 // Typed local record, not a peer decoder. Signature covers all chunk bytes and nonces.
@@ -210,7 +251,7 @@ async fn encrypted_outbox_restart_and_authority_gate() {
     engine.edit(&text).await.unwrap();
     let pending = engine.recover_pending_revision(1).await.unwrap().unwrap();
     assert_eq!(pending, text);
-    let (authority, key, record) = {
+    let (genesis, state, record) = {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
         let admin = suite.generate_keypair();
@@ -240,8 +281,22 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         let record = seal(&*suite, &authority, &next, &key, pending.as_bytes()).unwrap();
         assert_eq!(record.0.len(), 3);
         assert!(open(&*suite, &authority, &suite.random_shared_secret(), &record).is_none());
-        (authority, key, record)
+        engine
+            .api
+            .protected_store()
+            .unwrap()
+            .save_user_secret(EPOCH_SLOT, key.ref_value().as_ref())
+            .unwrap();
+        let genesis = admin.key();
+        let state = (genesis.clone(), vec![(next.key(), proof, acceptance)]);
+        (genesis, state, record)
     };
+    assert!(recover(&engine, &genesis).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, STATE, &state)
+        .await
+        .unwrap();
     engine
         .table
         .store_json(SNAPSHOT, SLOT, &record)
@@ -249,26 +304,47 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         .unwrap();
     engine.shutdown().await;
     let engine = Engine::open(config).await.unwrap();
+    assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
     let mut recovered: Record = engine
         .table
         .load_json(SNAPSHOT, SLOT)
         .await
         .unwrap()
         .unwrap();
-    {
-        let crypto = engine.api.crypto().unwrap();
-        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
-        assert_eq!(
-            open(&*suite, &authority, &key, &recovered).unwrap(),
-            text.as_bytes()
-        );
-        recovered.0.swap(0, 1);
-        assert!(open(&*suite, &authority, &key, &recovered).is_none());
-        recovered.0.swap(0, 1);
-        let mut authority = authority;
-        authority.blocked = true;
-        assert!(open(&*suite, &authority, &key, &recovered).is_none());
-    }
+    recovered.0.swap(0, 1);
+    engine
+        .table
+        .store_json(SNAPSHOT, SLOT, &recovered)
+        .await
+        .unwrap();
+    assert!(recover(&engine, &genesis).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, SLOT, &record)
+        .await
+        .unwrap();
+    let mut invalid = state.clone();
+    invalid.1[0].2 = invalid.1[0].1.clone();
+    engine
+        .table
+        .store_json(SNAPSHOT, STATE, &invalid)
+        .await
+        .unwrap();
+    assert!(recover(&engine, &genesis).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, STATE, &state)
+        .await
+        .unwrap();
+    assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
+    engine
+        .api
+        .protected_store()
+        .unwrap()
+        .remove_user_secret(EPOCH_SLOT)
+        .unwrap();
+    assert!(recover(&engine, &genesis).await.is_none());
+    engine.table.delete(SNAPSHOT, STATE).await.unwrap();
     assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
     assert_eq!(
         engine.recover_pending_revision(1).await.unwrap().as_deref(),

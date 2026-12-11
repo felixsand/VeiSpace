@@ -473,3 +473,14 @@ P3.3/P5.1, ADR-051/052, G1/G2/G5: extend the local cryptographic fixture to wrap
 ### Batch 07 candidate: reusable local publication helpers
 
 FR-06/16, ADR-051/052; G1/G2/G4/G5 remain open. Test-only helpers verify current-head administrator transfer and successor acceptance, seal bounded multi-chunk content, verify signed chunk ordering and decrypt. A separate TableStore fixture slot persists the encrypted record across orderly engine shutdown/reopen; authority and epoch key remain in process memory, not persisted. No peer decoder, registry integration, historical fork detection, durable ACK, or production sender. The explicit blocked flag tests the gate, not automatic fork/revocation propagation. Existing pending revisions remain untouched. Candidate JSON/CBOR formats are not registered protocol formats. No new dependencies. Native/WASM/Clippy/fmt qualification pending; Cargo unavailable in authoring environment.
+
+### Batch 08 — persistent candidate recovery
+FR-06/16, ADR-051/052; G1/G2/G4/G5 open. Extend the existing encrypted
+outbox test to persist signed transfer evidence and an epoch secret in
+TableStore and ProtectedStore respectively. Reconstruct authority by replay
+from a separately supplied trusted genesis after orderly reopen; reject missing
+records, invalid acceptance, reordered chunks and missing epoch secret while
+retaining pending revisions. No production API or network changes. Genesis
+trust persistence, rollback detection, atomic cross-store activation, actual
+crash testing, rotation and automatic registry revocation remain outstanding.
+Rust unavailable in authoring environment; compilation and tests pending.
