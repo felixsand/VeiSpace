@@ -303,12 +303,20 @@ remain open.
 ### Controlled C62 authorization
 
 The approved revocation policy is exercised by the native and browser
-authority fixtures. Veilid verifies the signed successor against the
-designated administrator's key in a trusted synthetic checkpoint.
+authority fixtures. Veilid verifies each signed successor against the
+designated administrator's key in a trusted synthetic checkpoint. The fixture
+validates a bounded sequence of up to 32 revisions by predecessor digest,
+returns a structured result for a missing predecessor without admitting it,
+treats replay as idempotent, and blocks publication when it detects two valid
+successors at the same sequence. It also rejects descendants after a detected
+fork.
 The test records submissions as a positive control before revocation.
 After a restart and authenticated revocation it gets `DeviceRevoked`,
 recovers both edits and records zero calls in both batching modes. It
-also verifies idempotent replay and that a signed sibling persists
-`AuthorityFork` across a further restart. These results qualify the
-controlled sender path. The production SDK still reports the notes
-profile as local-only.
+also verifies out-of-order predecessor handling and that a signed sibling
+persists `AuthorityFork` across a further restart. These results qualify the
+controlled sender path only. The synthetic authority checkpoint, candidate
+wire format, one static administrator key, and local document-to-device
+binding are fixtures; this does not implement production authority bootstrap,
+fork recovery, or dispatch. The production SDK still reports the notes
+profile as local-only, and G1/G2 remain open.

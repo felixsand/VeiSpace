@@ -6,6 +6,7 @@ use super::*;
 const AUTHORITY_KEY: &[u8] = b"c62-authority-fixture";
 const LOCAL_DEVICE: [u8; 32] = [0x44; 32];
 const OTHER_DEVICE: [u8; 32] = [0x55; 32];
+const MAX_REVISIONS: usize = 32;
 
 type Evidence = (Vec<u8>, Signature);
 
@@ -23,6 +24,8 @@ enum AuthorityError {
     InvalidRevision,
     Storage,
     PendingUnavailable,
+    MissingPredecessor,
+    RevisionLimit,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,7 +49,7 @@ enum Batch {
 }
 
 impl Checkpoint {
-    fn verify(
+    fn verify_signature(
         &self,
         engine: &Engine,
         evidence: &Evidence,
@@ -55,8 +58,6 @@ impl Checkpoint {
         let revision = decode_candidate(bytes).ok_or(AuthorityError::InvalidRevision)?;
         if revision.identity != self.identity
             || revision.generation != self.generation
-            || Some(revision.sequence) != self.sequence.checked_add(1)
-            || revision.predecessor != self.digest
             || revision.issuer != self.administrator
             || ![LOCAL_DEVICE, OTHER_DEVICE].contains(&revision.device)
             || signature.kind() != CRYPTO_KIND_VLD0
@@ -76,6 +77,21 @@ impl Checkpoint {
         }
     }
 
+    fn digest(&self, engine: &Engine, bytes: &[u8]) -> Result<[u8; 32], AuthorityError> {
+        let crypto = engine
+            .api
+            .crypto()
+            .map_err(|_| AuthorityError::InvalidRevision)?;
+        let hash = crypto
+            .get(CRYPTO_KIND_VLD0)
+            .ok_or(AuthorityError::InvalidRevision)?
+            .generate_hash(bytes);
+        hash.ref_value()
+            .as_ref()
+            .try_into()
+            .map_err(|_| AuthorityError::InvalidRevision)
+    }
+
     async fn accepted(&self, engine: &Engine) -> Result<Vec<Evidence>, AuthorityError> {
         let evidence = engine
             .table
@@ -83,11 +99,35 @@ impl Checkpoint {
             .await
             .map_err(|_| AuthorityError::Storage)?
             .unwrap_or_default();
-        if evidence.len() > 2 || (evidence.len() == 2 && evidence[0].0 == evidence[1].0) {
+        if evidence.len() > MAX_REVISIONS
+            || evidence
+                .iter()
+                .enumerate()
+                .any(|(i, item)| evidence[..i].iter().any(|prior| prior.0 == item.0))
+        {
             return Err(AuthorityError::InvalidRevision);
         }
+        let mut known = vec![(self.digest, self.sequence)];
+        let mut forked = false;
         for item in &evidence {
-            self.verify(engine, item)?;
+            let revision = self.verify_signature(engine, item)?;
+            let parent = known.iter().find(|(digest, sequence)| {
+                *digest == revision.predecessor
+                    && sequence.checked_add(1) == Some(revision.sequence)
+            });
+            let Some(_) = parent else {
+                return Err(AuthorityError::InvalidRevision);
+            };
+            if known
+                .iter()
+                .any(|(_, sequence)| *sequence == revision.sequence)
+            {
+                forked = true;
+            }
+            known.push((self.digest(engine, &item.0)?, revision.sequence));
+        }
+        if forked && evidence.len() < 2 {
+            return Err(AuthorityError::InvalidRevision);
         }
         Ok(evidence)
     }
@@ -97,21 +137,54 @@ impl Checkpoint {
         engine: &mut Engine,
         candidate: Evidence,
     ) -> Result<Admission, AuthorityError> {
-        self.verify(engine, &candidate)?;
+        let revision = self.verify_signature(engine, &candidate)?;
         let mut accepted = self.accepted(engine).await?;
         if accepted.iter().any(|item| item.0 == candidate.0) {
             return Ok(Admission::Replay);
         }
-        if accepted.len() == 2 {
+        if accepted.len() >= MAX_REVISIONS {
+            return Err(AuthorityError::RevisionLimit);
+        }
+        if accepted.iter().any(|item| {
+            let Some(prior) = decode_candidate(&item.0) else {
+                return true;
+            };
+            accepted.iter().any(|other| {
+                other.0 != item.0
+                    && decode_candidate(&other.0)
+                        .is_some_and(|candidate| candidate.sequence == prior.sequence)
+            })
+        }) {
             return Ok(Admission::Fork);
         }
+        let mut known = vec![(self.digest, self.sequence)];
+        for item in &accepted {
+            let prior = self.verify_signature(engine, item)?;
+            known.push((self.digest(engine, &item.0)?, prior.sequence));
+        }
+        let parent_digest_known = known
+            .iter()
+            .any(|(digest, _)| *digest == revision.predecessor);
+        if !known.iter().any(|(digest, sequence)| {
+            *digest == revision.predecessor && sequence.checked_add(1) == Some(revision.sequence)
+        }) {
+            if parent_digest_known {
+                return Err(AuthorityError::InvalidRevision);
+            }
+            return Err(AuthorityError::MissingPredecessor);
+        }
+        let already_forked = accepted.iter().any(|item| {
+            decode_candidate(&item.0).is_some_and(|prior| {
+                prior.sequence == revision.sequence && prior.predecessor == revision.predecessor
+            })
+        });
         accepted.push(candidate);
         engine
             .table
             .store_json(SNAPSHOT, AUTHORITY_KEY, &accepted)
             .await
             .map_err(|_| AuthorityError::Storage)?;
-        Ok(if accepted.len() == 2 {
+        Ok(if already_forked {
             Admission::Fork
         } else {
             Admission::Accepted
@@ -125,12 +198,21 @@ impl Checkpoint {
         mut record: impl FnMut(Vec<String>),
     ) -> Result<Publication, AuthorityError> {
         let evidence = self.accepted(engine).await?;
-        match evidence.as_slice() {
-            [_, _] => return Ok(Publication::AuthorityFork),
-            [item] if self.verify(engine, item)?.device == LOCAL_DEVICE => {
-                return Ok(Publication::DeviceRevoked);
+        let mut sequences = Vec::new();
+        let mut revisions = Vec::new();
+        for item in &evidence {
+            let revision = self.verify_signature(engine, item)?;
+            if sequences.contains(&revision.sequence) {
+                return Ok(Publication::AuthorityFork);
             }
-            _ => {}
+            sequences.push(revision.sequence);
+            revisions.push(revision);
+        }
+        if revisions
+            .iter()
+            .any(|revision| revision.device == LOCAL_DEVICE)
+        {
+            return Ok(Publication::DeviceRevoked);
         }
         // The single notes document and its author are bound by fixture setup.
         let mut edits = Vec::new();
@@ -229,37 +311,46 @@ async fn authenticated_revocation_blocks_recovered_offline_edits() {
     engine.shutdown().await;
 
     let mut engine = Engine::open(config.clone()).await.unwrap();
-    for invalid in [
-        sign(&engine, revision, &wrong_key),
-        sign(
-            &engine,
-            Revocation {
-                issuer: OTHER_DEVICE,
-                ..revision
-            },
-            &key,
+    for (invalid, expected) in [
+        (
+            sign(&engine, revision, &wrong_key),
+            AuthorityError::InvalidRevision,
         ),
-        sign(
-            &engine,
-            Revocation {
-                sequence: checkpoint.sequence,
-                ..revision
-            },
-            &key,
+        (
+            sign(
+                &engine,
+                Revocation {
+                    issuer: OTHER_DEVICE,
+                    ..revision
+                },
+                &key,
+            ),
+            AuthorityError::InvalidRevision,
         ),
-        sign(
-            &engine,
-            Revocation {
-                predecessor: FIXTURE.predecessor,
-                ..revision
-            },
-            &key,
+        (
+            sign(
+                &engine,
+                Revocation {
+                    sequence: checkpoint.sequence,
+                    ..revision
+                },
+                &key,
+            ),
+            AuthorityError::InvalidRevision,
+        ),
+        (
+            sign(
+                &engine,
+                Revocation {
+                    predecessor: FIXTURE.predecessor,
+                    ..revision
+                },
+                &key,
+            ),
+            AuthorityError::MissingPredecessor,
         ),
     ] {
-        assert_eq!(
-            checkpoint.admit(&mut engine, invalid).await,
-            Err(AuthorityError::InvalidRevision)
-        );
+        assert_eq!(checkpoint.admit(&mut engine, invalid).await, Err(expected));
     }
     let mut control_calls = Vec::new();
     assert_eq!(
@@ -294,8 +385,52 @@ async fn authenticated_revocation_blocks_recovered_offline_edits() {
         Admission::Accepted
     );
     assert_eq!(
-        checkpoint.admit(&mut engine, revocation).await.unwrap(),
+        checkpoint
+            .admit(&mut engine, revocation.clone())
+            .await
+            .unwrap(),
         Admission::Replay
+    );
+    let first_digest = checkpoint.digest(&engine, &revocation.0).unwrap();
+    let second_bytes = Revocation {
+        sequence: revision.sequence + 1,
+        predecessor: first_digest,
+        device: OTHER_DEVICE,
+        ..revision
+    }
+    .encode();
+    let second_digest = checkpoint.digest(&engine, &second_bytes).unwrap();
+    let second = sign(
+        &engine,
+        Revocation {
+            sequence: revision.sequence + 1,
+            predecessor: first_digest,
+            device: OTHER_DEVICE,
+            ..revision
+        },
+        &key,
+    );
+    let third = sign(
+        &engine,
+        Revocation {
+            sequence: revision.sequence + 2,
+            predecessor: second_digest,
+            device: OTHER_DEVICE,
+            ..revision
+        },
+        &key,
+    );
+    assert_eq!(
+        checkpoint.admit(&mut engine, third.clone()).await,
+        Err(AuthorityError::MissingPredecessor)
+    );
+    assert_eq!(
+        checkpoint.admit(&mut engine, second).await.unwrap(),
+        Admission::Accepted
+    );
+    assert_eq!(
+        checkpoint.admit(&mut engine, third).await.unwrap(),
+        Admission::Accepted
     );
     let alternative = sign(
         &engine,

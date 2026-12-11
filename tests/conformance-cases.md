@@ -110,5 +110,8 @@ fixture checkpoint after reopening the note. It verifies the structured
 revocation reason, exact preservation of pending data, and zero recorded
 submissions for combined and separate batches. Replay is idempotent. A
 conflicting signed successor persists a fork and blocks both batches after
-restart. This is controlled sender coverage, with shared authority
-bootstrap and real transport qualification still open.
+restart. A two-revision successor chain is accepted, a later revision with a
+missing predecessor is not admitted, and descendants after a known fork are
+rejected. The fixture bounds its stored chain at 32 revisions. This is
+controlled sender coverage, with shared authority bootstrap and real transport
+qualification still open.

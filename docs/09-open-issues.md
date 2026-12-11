@@ -100,9 +100,12 @@ Veilid signature-binding fixtures. G1 review and wire registration remain
 open. G2 still needs validated issuer-to-key binding, replay and fork
 handling, and integration into the C62 sender test.
 
-The approved revocation policy is implemented and exercised in the controlled
-C62 harness on Linux and Chromium. It accepts a signed successor only from
-the trusted fixture administrator, persists the accepted evidence, treats
-replay as idempotent and reports a fork for conflicting successors. Shared
-authority bootstrap, multi-revision reconciliation and production dispatch
-remain outside that controlled scope.
+The approved revocation policy is exercised in the controlled C62 harness on
+Linux and Chromium. It accepts signed successors only from the trusted fixture
+administrator, persists up to 32 revisions, returns a structured missing-
+predecessor result without admitting that revision, treats replay as
+idempotent, and reports a fork for conflicting successors. It rejects
+descendants after a known fork and preserves fork evidence across restart.
+Shared authority bootstrap, production encoding and validation, full recovery
+from authority forks, and production dispatch remain outside that controlled
+scope. This fixture does not close G1 or G2.
