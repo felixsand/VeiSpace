@@ -48,6 +48,16 @@ pub struct DocumentUsage {
     pub frontier: loro::Frontiers,
 }
 
+/// Publication eligibility for the local notes profile.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PendingPublication {
+    /// There is no document with pending revisions.
+    Empty,
+    /// Revisions are recoverable locally and have no authenticated Space binding.
+    LocalOnly { recoverable_revisions: usize },
+}
+
 /// Single-writer local example profile. Never attach implicitly.
 pub struct Engine {
     api: VeilidAPI,
@@ -159,6 +169,19 @@ impl Engine {
         match self.load().await? {
             Some(doc) => Ok(self.pending(&doc).await?.len()),
             None => Ok(0),
+        }
+    }
+
+    /// Report why this engine's local pending edits cannot enter publication.
+    ///
+    /// Storage and pending-index failures are returned as errors. A local
+    /// frontier or change token does not establish a Space, author, or grant.
+    pub async fn pending_publication(&self) -> Result<PendingPublication, Error> {
+        match self.pending_revision_count().await? {
+            0 => Ok(PendingPublication::Empty),
+            recoverable_revisions => Ok(PendingPublication::LocalOnly {
+                recoverable_revisions,
+            }),
         }
     }
 

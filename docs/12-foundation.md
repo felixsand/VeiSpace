@@ -253,3 +253,21 @@ both Rust WASM builds also passed.
 The generated Dart browser restart and Flutter web editor regression
 suite also passed. Revision enumeration and recovery are Rust APIs in
 this step.
+
+### Local publication status
+
+Rust applications can call `Engine::pending_publication()` to distinguish an
+empty store from locally recoverable work without a shared Space binding.
+The non-mutating check reports invalid pending metadata as a storage-state
+error. Tests verify the status after restart, both saved revisions, exact
+record preservation and continued readability of the latest note on pending
+metadata failure.
+
+See [the proposed C62 preflight](05-security.md#proposed-c62-publication-preflight-g2g5)
+for the shared authority and provenance inputs. The local-only reason is
+available through Rust in this slice. Authenticated revocation, per-edit
+author bindings and sender-side enforcement remain G2/G5 work.
+
+`ci/check.sh` passed with nine Rust tests, including the new publication-status
+case, along with formatting, Clippy, native builds and both WASM builds.
+The generated Dart browser restart and Flutter editor regression suite also passed.

@@ -174,3 +174,47 @@ async fn legacy_pending_token_preserves_existing_note_as_first_revision() {
     );
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn local_publication_status_preserves_recovery_and_surfaces_invalid_metadata() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config(root.path(), "VeiSpacePublicationStatus");
+    let mut engine = Engine::open(config.clone()).await.unwrap();
+    assert_eq!(
+        engine.pending_publication().await.unwrap(),
+        PendingPublication::Empty
+    );
+    engine.create().await.unwrap();
+    engine.edit("offline first").await.unwrap();
+    engine.edit("offline second").await.unwrap();
+    let saved = pair(&engine).await;
+    engine.shutdown().await;
+
+    let engine = Engine::open(config).await.unwrap();
+    assert_eq!(
+        engine.pending_publication().await.unwrap(),
+        PendingPublication::LocalOnly {
+            recoverable_revisions: 3
+        }
+    );
+    assert_eq!(
+        engine.recover_pending_revision(1).await.unwrap().as_deref(),
+        Some("offline first")
+    );
+    assert_eq!(
+        engine.recover_pending_revision(2).await.unwrap().as_deref(),
+        Some("offline second")
+    );
+    assert_eq!(pair(&engine).await, saved);
+
+    engine.table.store(PENDING, NOTE, b"invalid").await.unwrap();
+    assert!(matches!(
+        engine.pending_publication().await,
+        Err(Error::InvalidPending)
+    ));
+    assert_eq!(
+        engine.read().await.unwrap().as_deref(),
+        Some("offline second")
+    );
+    engine.shutdown().await;
+}

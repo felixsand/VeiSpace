@@ -88,3 +88,9 @@ The remaining gate work is to bind edits to reviewed authority evidence,
 surface the authorization block reason and demonstrate zero submissions
 after authenticated revocation. Keep pending history until that policy can
 safely retire it.
+
+The Rust local-only publication status supplies a fail-closed SDK result for
+existing notes. C62 still needs the G1 authorization transcript and the G2
+verified authority reducer before a shared preflight can accept revocation
+evidence. The proposed preflight and its sender assertions are recorded in
+the security specification.

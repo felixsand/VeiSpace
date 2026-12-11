@@ -85,3 +85,42 @@ Prefer a standard streaming TAR container using an existing maintained library (
 ## 7. Privacy and deployment gates
 
 Use Veilid default privacy routing and safety; route availability varies. Do not deliberately weaken defaults or silently fall back, even for repair. Application-layer encryption never disabled. Minimize metadata; no plaintext user names or app content in diagnostics; peer IP/timing/record size may still be observable; no guarantee of anonymity. Avoid unbounded caches of decrypted secrets. Browser same-origin/XSS protection is consuming app responsibility; browser quota eviction and key protection limits documented. No external telemetry. Independent review of threat model, authorization, cryptographic construction, dependencies and implementation before production; disclose known residual risks and security contact/release process.
+
+### Proposed C62 publication preflight (G2/G5)
+
+Existing notes revisions are local-only. The Rust SDK reports this explicitly
+and exposes the retained revisions through its recovery API. Local snapshot
+frontiers and change tokens identify recovery material. They establish no
+authenticated Space, device or content grant.
+
+For future shared edits, persist an immutable binding alongside each pending
+intent in the same commit as the document update. The binding must identify
+the Space and document, author user and device, accepted Space authority
+head, accepted identity registry head, key epoch and exact authored Loro
+operation span. The wire encoding and actor-binding proof remain gate work.
+Only the reviewed authority reducer may provide the publication preflight
+with validated state. Application flags, routing keys and ordinary local
+storage records cannot assert that a revocation was authenticated.
+
+Evaluate the entire candidate batch against accepted authority immediately
+before transport submission. If validated revocation invalidates the device
+or grant, return a structured authorization reason and preserve all affected
+revisions locally. An unresolved fork, missing proof, stale accepted head or
+unavailable current epoch must block submission with its own reason. Never
+infer revocation from network absence. A reconciled local head supplies a
+check against known evidence and carries no global freshness guarantee.
+
+Coalescing may share stored snapshot material while retaining each pending
+edit's attributable operation span and authority binding. If a candidate
+snapshot contains affected operations and their dependents, block the
+combined submission until the reviewed admission and recovery rules can
+separate them. Re-evaluate authorization after any relevant local head
+change and before dispatch. G3 must establish cancellation semantics for
+transport queues, or the sensitive path must use immediate online submission.
+
+C62 requires a controlled sender that records calls and signed authority
+fixtures from the reviewed validator. Exercise two distinguishable edits,
+restart, then deliver a validated revocation before submission. Assert the
+specific authorization reason, both recoverable revisions and zero sender
+calls. Repeat with and without coalescing. Also verify that stale, invalid or
+forked evidence cannot grant publication permission or silently discard data.
