@@ -365,3 +365,20 @@ on the pinned toolchain. If failures persist, use the operation and variant
 markers to narrow investigation; do not infer a resolved lifecycle defect
 from a single passing run. G0/G1/G2/G5 remain open as applicable. Next:
 resolve any remaining lifecycle failure before root identity work.
+
+### 01C / P3.1–P3.2 candidate preparation
+
+User-reported 2026-12-11 macOS arm64 qualification of 01B: raising soft
+file descriptor limit from 256 to 4096 yielded passing CI, ten four-thread
+workspace cycles (140/140 core tests), and 5/5 browser tests. Resource
+exhaustion is strongly supported, not directly measured. CI entry points
+now source a preflight that raises only the soft limit if below 4096,
+never lowers it, and fails with guidance if the hard limit prevents it.
+This is a development target, not a production requirement.
+
+Added a test-only root authorization/device possession signature experiment
+and a proposed review record in docs/13-identity-bootstrap-proposal.md.
+No production identity, seed derivation, credential persistence or wire
+registration. G1/G2/G4 remain open. Expected counts after this change:
+15 native core tests and 6 browser tests. Rust checks not executed in the
+editing environment; qualification must be repeated on the pinned toolchain.

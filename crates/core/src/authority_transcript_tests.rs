@@ -260,3 +260,81 @@ async fn veilid_signature_binds_candidate_revocation_fields() {
     }
     engine.shutdown().await;
 }
+
+// Candidate bootstrap proof only: typed public keys, not stable identity IDs.
+// No seed derivation, persistent credentials, or production wire registration.
+fn bootstrap_transcript(root: &PublicKey, device: &PublicKey, domain: &str) -> Vec<u8> {
+    let fields = Value::Array(vec![
+        Value::Text(domain.into()),
+        1u64.into(),
+        Value::Text("VLD0".into()),
+        Value::Text(root.to_string()),
+        Value::Text(device.to_string()),
+    ]);
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&fields, &mut bytes).unwrap();
+    bytes
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), tokio::test)]
+async fn candidate_bootstrap_requires_root_and_device_proofs() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let root_dir = tempfile::tempdir().unwrap();
+    #[cfg(not(target_arch = "wasm32"))]
+    let engine = {
+        let mut config = VeilidConfig::new(
+            "VeiSpaceBootstrapFixture",
+            "VeiSpace",
+            "org",
+            root_dir.path().to_str(),
+            None,
+        );
+        config.protected_store.always_use_insecure_storage = true;
+        Engine::open(config).await.unwrap()
+    };
+    #[cfg(target_arch = "wasm32")]
+    let engine = Engine::start(None).await.unwrap();
+    {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let root = suite.generate_keypair();
+        let device = suite.generate_keypair();
+        let other = suite.generate_keypair();
+        let authorize = "veispace.fixture.bootstrap.authorize";
+        let possession = "veispace.fixture.bootstrap.possession";
+        let root_bytes = bootstrap_transcript(&root.key(), &device.key(), authorize);
+        let device_bytes = bootstrap_transcript(&root.key(), &device.key(), possession);
+        let root_proof = suite
+            .sign(&root.key(), &root.secret(), &root_bytes)
+            .unwrap();
+        let device_proof = suite
+            .sign(&device.key(), &device.secret(), &device_bytes)
+            .unwrap();
+        assert!(suite.verify(&root.key(), &root_bytes, &root_proof).unwrap());
+        assert!(suite
+            .verify(&device.key(), &device_bytes, &device_proof)
+            .unwrap());
+        for (root_key, device_key) in [(other.key(), device.key()), (root.key(), other.key())] {
+            let changed = bootstrap_transcript(&root_key, &device_key, authorize);
+            assert!(!suite.verify(&root.key(), &changed, &root_proof).unwrap());
+            let changed = bootstrap_transcript(&root_key, &device_key, possession);
+            assert!(!suite
+                .verify(&device.key(), &changed, &device_proof)
+                .unwrap());
+        }
+        assert!(!suite
+            .verify(&root.key(), &device_bytes, &root_proof)
+            .unwrap());
+        assert!(!suite
+            .verify(&device.key(), &root_bytes, &device_proof)
+            .unwrap());
+        assert!(!suite
+            .verify(&other.key(), &root_bytes, &root_proof)
+            .unwrap());
+        assert!(!suite
+            .verify(&other.key(), &device_bytes, &device_proof)
+            .unwrap());
+    }
+    engine.shutdown().await;
+}
