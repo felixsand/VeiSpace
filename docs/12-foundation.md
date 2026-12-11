@@ -410,3 +410,11 @@ existing lock deliberately retained until Cargo resolves it. Rust unavailable
 in editing environment; tests and formatting not executed. Expected counts
 17 native and 8 browser. Next: qualify dependency and mnemonic fixture,
 then review deterministic VLD0 import and secure entropy generation.
+
+
+### P3.2B.2a — platform entropy candidate
+
+ADR-009/030; G1 remains open. Added test-only native/browser platform
+entropy and recovery roundtrip using existing locked getrandom 0.2.17.
+No production API, persistence or network changes. Rust execution pending;
+VLD0 deterministic key import and device integration remain outstanding.

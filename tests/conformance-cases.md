@@ -125,3 +125,11 @@ qualification still open.
   normalization and bounds: planned, not implemented.
 - Recovered VLD0 public descriptor parity, independent fresh device keys,
   no root retention across restart: planned, not implemented.
+
+
+### P3.2B.2a candidate platform entropy
+
+- Fresh platform entropy produces a valid 24-word phrase and recovers the
+  same entropy and HKDF output. Independent sample differs. Implemented,
+  native/browser execution pending. Entropy failure injection and VLD0
+  root identity conformance remain planned.

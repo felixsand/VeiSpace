@@ -88,3 +88,25 @@ fn candidate_mnemonic_roundtrip_and_rejection() {
     assert!(recover_phrase(&"abandon ".repeat(12)).is_none());
     assert!(recover_phrase(&"a".repeat(216)).is_none());
 }
+
+// OS/browser entropy only; no deterministic fallback on failure.
+fn fresh_entropy() -> Result<Zeroizing<[u8; 32]>, getrandom::Error> {
+    let mut entropy = Zeroizing::new([0u8; 32]);
+    getrandom::getrandom(&mut entropy[..])?;
+    Ok(entropy)
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn candidate_random_recovery_roundtrip() {
+    let entropy = fresh_entropy().expect("platform entropy unavailable");
+    let independent = fresh_entropy().expect("platform entropy unavailable");
+    assert!(*entropy != *independent);
+    let mnemonic = bip39::Mnemonic::from_entropy_in(bip39::Language::English, &entropy[..])
+        .expect("256-bit entropy");
+    let phrase = Zeroizing::new(mnemonic.to_string());
+    let recovered = recover_phrase(&phrase).expect("generated phrase must recover");
+    assert!(*recovered == *entropy);
+    assert!(*derive(&recovered, ROOT) == *derive(&entropy, ROOT));
+    assert!(*derive(&independent, ROOT) != *derive(&entropy, ROOT));
+}

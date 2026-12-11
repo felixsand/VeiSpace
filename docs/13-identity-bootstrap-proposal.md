@@ -75,3 +75,15 @@ unknown words, checksum errors, wrong length, case and whitespace variants.
 Zeroizing buffers and library zeroize support are best-effort, not proof
 of complete secret erasure. No real entropy generation or VLD0 import yet:
 review pinned APIs and entropy failure semantics before those steps.
+
+
+## P3.2B.2a — platform entropy candidate
+
+Use existing locked getrandom 0.2.17 as a direct test dependency on native
+and WASM (existing JS feature on WASM). Propagate entropy source errors;
+never substitute deterministic bytes. Exercise fresh entropy, mnemonic
+roundtrip and recovered HKDF seed equality without logging secrets.
+Distinct random samples are a smoke check, not an entropy quality proof.
+No device or root key is created by this fixture. G1 review must confirm
+whether Veilid-native randomness should replace this candidate.
+Deterministic VLD0 import remains blocked on exact pinned API evidence.
