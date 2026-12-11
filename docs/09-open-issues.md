@@ -77,3 +77,8 @@ The project name is settled: VeiSpace. Exact crate/package names, registry avail
 | G5 | Demonstrate atomic recovery, writer exclusion and handover, preservation of both unsent edits in C62, and distinct size and failure measurements in C59–C63. |
 
 Before implementing publication, settle the retention and reauthorization design against C62. The milestone 1 change token identifies pending work locally. Its sufficiency as publication evidence remains open.
+
+C59 and C63 now have executable regression cases for the notes profile.
+G5 still requires qualification of physical power loss and real backend
+capacity and eviction behavior. Track removal of the local IndexedDB patch
+against upstream release evidence and the two browser rejection scenarios.

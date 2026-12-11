@@ -188,3 +188,38 @@ four Rust tests and both WASM binding builds). Flutter analyze and the Linux
 debug bundle build passed. The native Dart bridge returned the core version.
 `ci/test-web.sh` passed the generated-binding restart test and Flutter editor
 contention, handover and process-restart checks in Chromium.
+
+## Local usage and save failure qualification (C59 and C63)
+
+Rust callers can use `Engine::document_usage` to measure a committed note.
+The result gives visible text in UTF-8 bytes, the exact length of the
+persisted full Loro snapshot, and Loro's retained operation count at the
+snapshot's operation-log frontier. The operation count measures Loro
+history and is independent of encoded size. The storage limit still applies
+to the snapshot export. Browser origin quota and physical disk usage are
+separate backend properties.
+
+The native tests exercise process exit immediately before and after the
+TableStore commit, SQLite transaction rejection and retry, and exhaustion
+of the snapshot budget while visible text stays constant at the measurement
+points. The browser test injects an asynchronous IndexedDB request error
+and a synchronous quota error when writing the pending marker. It checks
+failure feedback, draft preservation and restoration after restart.
+
+This revision carries a local patch to keyvaluedb-web 0.1.8. The original
+backend could return a synchronous enqueue error while allowing the earlier
+snapshot request to commit. The patch aborts on enqueue errors and awaits
+terminal transaction completion or abort. See the [patch provenance and
+downstream build requirement](../vendor/keyvaluedb-web/VEISPACE.md).
+
+Power-loss testing, physical disk exhaustion, actual browser quota
+exhaustion and origin eviction remain open G5 qualification items.
+
+The 2026-12-11 verification used Rust 1.94.0 and headless Chromium
+140.0.7339.82. Seven native core tests passed, including the process exits,
+SQLite rejection and snapshot-limit case. Both Rust WASM bridges built.
+A separate generated-Dart bridge probe passed both IndexedDB rejection
+cases and restored the original text after a fresh browser process.
+The Flutter web build and the Playwright editor tests passed as well.
+After both injected failures, the editor kept the draft and reported the
+write error. Reopening the browser restored the previously saved text.

@@ -35,6 +35,15 @@ pub enum Error {
     Lifecycle,
 }
 
+/// Measurements for one committed full Loro snapshot.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DocumentUsage {
+    pub logical_utf8_bytes: usize,
+    pub snapshot_bytes: usize,
+    pub retained_operations: usize,
+    pub frontier: loro::Frontiers,
+}
+
 /// Single-writer local example profile. Never attach implicitly.
 pub struct Engine {
     api: VeilidAPI,
@@ -89,13 +98,26 @@ impl Engine {
         self.writer.release().await;
     }
 
-    async fn load(&self) -> Result<Option<Document>, Error> {
+    async fn load_snapshot(&self) -> Result<Option<Vec<u8>>, Error> {
         self.table
             .load(SNAPSHOT, NOTE)
             .await
-            .map_err(|_| Error::Storage)?
+            .map_err(|_| Error::Storage)
+    }
+
+    async fn load(&self) -> Result<Option<Document>, Error> {
+        self.load_snapshot()
+            .await?
             .as_deref()
             .map(Document::restore)
+            .transpose()
+    }
+
+    /// Measure the stored full snapshot, or return `None` if no note exists.
+    pub async fn document_usage(&self) -> Result<Option<DocumentUsage>, Error> {
+        self.load_snapshot()
+            .await?
+            .map(|snapshot| Document::restore(&snapshot).map(|doc| doc.usage(snapshot.len())))
             .transpose()
     }
 
@@ -133,7 +155,12 @@ impl Engine {
             tx.rollback();
             return Err(Error::Storage);
         }
-        tx.commit().await.map_err(|_| Error::Storage)
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        durability_tests::interrupt_at("before_commit");
+        tx.commit().await.map_err(|_| Error::Storage)?;
+        #[cfg(all(test, not(target_arch = "wasm32")))]
+        durability_tests::interrupt_at("after_commit");
+        Ok(())
     }
 }
 
@@ -284,3 +311,6 @@ mod tests {
         std::process::exit(0);
     }
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod durability_tests;

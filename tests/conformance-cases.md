@@ -90,3 +90,6 @@ These are acceptance specifications. The [milestone report](../docs/12-foundatio
 
 C60 is implemented for the notes namespace in the Linux process-restart test
 and Chromium two-tab editor test. See the [writer ownership implementation record](../docs/12-foundation.md#follow-up-implementation--local-writer-ownership-adr-052--c60).
+
+C59 and C63 implementation coverage is mapped in the [local usage and
+save failure qualification record](../docs/12-foundation.md#local-usage-and-save-failure-qualification-c59-and-c63).

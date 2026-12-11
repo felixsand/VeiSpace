@@ -2276,8 +2276,6 @@ dependencies = [
 [[package]]
 name = "keyvaluedb-web"
 version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f55b98158bd270bc11089b1d5c7fe50c8ff1bc4406d012e33e4dce194a34a02b"
 dependencies = [
  "flume",
  "futures",
@@ -4556,6 +4554,7 @@ dependencies = [
  "getrandom 0.2.17",
  "js-sys",
  "loro",
+ "rusqlite",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

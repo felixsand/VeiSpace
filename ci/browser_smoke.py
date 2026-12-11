@@ -31,6 +31,47 @@ def check_editor(page, phase):
         expect(page.locator(":focus")).to_have_value("Saved through Flutter")
 
 
+def check_rejected_save(page, quota):
+    page.evaluate("""quota => {
+        const original = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function(value, key) {
+            if (this.name !== "col1") return original.call(this, value, key);
+            IDBObjectStore.prototype.put = original;
+            const db = this.transaction.db;
+            const previous = this.get(key);
+            // Read the pending value before the duplicate-key request rejects.
+            previous.onsuccess = () => {
+                const before = new Uint8Array(previous.result);
+                this.transaction.addEventListener("abort", () => {
+                    const stored = db.transaction("col1").objectStore("col1").get(key);
+                    stored.onsuccess = () => {
+                        const after = new Uint8Array(stored.result);
+                        window.pendingPreserved = before.length > 0 &&
+                            before.length === after.length &&
+                            before.every((byte, i) => byte === after[i]);
+                    };
+                });
+            };
+            if (quota) {
+                this.transaction.addEventListener("abort", () => { window.quotaAborted = true; });
+                throw new DOMException("Injected quota failure", "QuotaExceededError");
+            }
+            return this.add(value, key); // Duplicate key aborts the real transaction.
+        };
+    }""", quota)
+    page.get_by_role("textbox").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" unsaved")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Write failed. Your draft is still here.", exact=True)).to_be_visible()
+    if quota:
+        page.wait_for_function("window.quotaAborted === true")
+    else:
+        page.wait_for_function("window.pendingPreserved === true")
+    page.get_by_role("textbox").click()
+    expect(page.locator(":focus")).to_have_value("Saved through Flutter unsaved")
+
+
 def check_restart(chromium, root, entry):
     handler = functools.partial(Site, directory=root)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -51,6 +92,7 @@ def check_restart(chromium, root, entry):
                         else:
                             check_editor(page, phase)
                             if phase == "write":
+                                check_rejected_save(page, quota=False)
                                 contender = context.new_page()
                                 contender.goto(page.url)
                                 contender.locator("flt-semantics-placeholder").dispatch_event("click")
@@ -58,6 +100,7 @@ def check_restart(chromium, root, entry):
                                 page.close()
                                 contender.reload()
                                 check_editor(contender, "read")
+                                check_rejected_save(contender, quota=True)
                         print(f"{root} {phase} passed", flush=True)
                     finally:
                         context.close()

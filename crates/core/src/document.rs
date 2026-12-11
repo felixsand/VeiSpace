@@ -1,4 +1,4 @@
-use crate::Error;
+use crate::{DocumentUsage, Error};
 use loro::{ExportMode, LoroDoc};
 
 const MAX_SNAPSHOT: usize = 2 * 1024 * 1024;
@@ -22,6 +22,15 @@ impl Document {
 
     pub fn contents(&self) -> String {
         self.0.get_text("body").to_string()
+    }
+
+    pub fn usage(&self, snapshot_bytes: usize) -> DocumentUsage {
+        DocumentUsage {
+            logical_utf8_bytes: self.contents().len(),
+            snapshot_bytes,
+            retained_operations: self.0.len_ops(),
+            frontier: self.0.oplog_frontiers(),
+        }
     }
 
     pub fn replace(&self, value: &str) -> Result<(), Error> {

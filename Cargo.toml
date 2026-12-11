@@ -13,3 +13,6 @@ veispace = { path = "crates/core" }
 veilid-core = { version = "=0.5.7", default-features = false }
 loro = "=1.20.0"
 flutter_rust_bridge = "=2.11.1"
+
+[patch.crates-io]
+keyvaluedb-web = { path = "vendor/keyvaluedb-web" }
