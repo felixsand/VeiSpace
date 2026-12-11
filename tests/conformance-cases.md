@@ -173,3 +173,5 @@ real epoch serialization and recipient authorization, durable publication and no
 lifecycle, independently reviewed vectors and bounded decoding (G1/G2).
 
 Batch 06 candidate (pending execution): extend `crypto_candidate::signed_transfer_and_encrypted_epoch_candidates` with actual replacement epoch wrapping, issuer signature, durable pending revision read, single-chunk encryption and manifest signature, wrong epoch and tampered manifest/chunk checks, competing signed evidence and retained pending work. This is a local fixture, not a production protocol or executed conformance result.
+
+Batch 07 candidate (not yet executed): `publication_candidate::encrypted_outbox_restart_and_authority_gate` exercises current-head signed transfer, invalid acceptance and replay rejection, former administrator rejection, three encrypted chunks, wrong epoch key, orderly TableStore reopen, reordered chunk rejection, explicit blocked gate and retained local pending revisions. Authority and key remain in memory; no crash or full replication claim.

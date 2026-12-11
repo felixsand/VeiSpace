@@ -411,3 +411,6 @@ mod space_candidate;
 
 #[cfg(test)]
 mod crypto_candidate;
+
+#[cfg(test)]
+mod publication_candidate;
