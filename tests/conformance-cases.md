@@ -98,7 +98,9 @@ C62 local recovery is covered by the abrupt native restart test with two
 distinct offline edits and the legacy marker upgrade test. Authenticated
 revocation and publication behavior remain separate checks under G2.
 
-The native G1 identity-revocation fixture exercises exact CBOR bytes,
+The G1 identity-revocation fixture exercises exact CBOR bytes,
 field-by-field signature binding, signing key replacement and rejection of
 noncanonical input with a valid signature. It covers part of C01–C03.
-WASM parity, production wire vectors and signed authority admission remain open.
+Linux and Chromium execute the same fixture source and check the same
+Linux-generated public verification vector. Production wire vectors and
+signed authority admission remain open.

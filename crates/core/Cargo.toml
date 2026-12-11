@@ -21,9 +21,12 @@ wasm-bindgen-futures = "=0.4.80"
 getrandom = { version = "0.2", features = ["js"] }
 
 [dev-dependencies]
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+ciborium = "=0.2.2"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.80"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-ciborium = "=0.2.2"
 rusqlite = "=0.39.0"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

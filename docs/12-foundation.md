@@ -281,5 +281,21 @@ VLD0 to verify binding across all ten fields. The fixture also rejects an
 alternate integer encoding signed with the original key. The workspace passed
 11 Rust tests, formatting, Clippy, native builds and both WASM builds through
 `ci/check.sh`. Signature and canonical decoding fixtures ran on native Linux.
-The transcript remains a proposal and the fixture is compiled only in native
-tests. See [the protocol proposal](04-protocol.md#identity-revocation-transcript-candidate-for-g1-review).
+This was the first, native-only fixture run. See [the protocol proposal](04-protocol.md#identity-revocation-transcript-candidate-for-g1-review).
+
+### Browser parity for the G1 fixture
+
+`ci/test-authority-browser.sh` runs the transcript tests in real Chromium
+through the wasm-bindgen test runner. It is also part of `ci/test-web.sh`.
+Use the already pinned wasm-bindgen CLI release 0.2.130, which supplies the
+matching test runner, and Playwright Chromium. The direct script is
+independent of the Flutter build. The Cargo fixture dependency is
+wasm-bindgen-test 0.3.80 and is scoped to the WASM test target.
+
+Both browser fixture tests passed in headless Chromium 140.0.7339.82.
+The browser runtime used the same expected CBOR bytes as Linux and verified
+the same fixed public key and signature. Both runtimes rejected changes to
+the signed fields and rejected noncanonical bytes at the fixture decoder.
+The candidate transcript and vector remain review fixtures. Production
+issuer-to-key binding, replay and fork handling, and C62 submission checks
+remain open.

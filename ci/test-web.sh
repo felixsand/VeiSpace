@@ -13,3 +13,4 @@ window.addEventListener('error', () => window.reportSmoke('script error'));
 HTML
 (cd examples/flutter_notes && flutter build web --no-pub --no-web-resources-cdn)
 python3 ci/browser_smoke.py
+ci/test-authority-browser.sh

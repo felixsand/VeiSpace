@@ -380,5 +380,5 @@ mod tests {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod durability_tests;
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod authority_transcript_tests;
