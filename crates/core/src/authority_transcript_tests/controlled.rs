@@ -107,27 +107,23 @@ impl Checkpoint {
         {
             return Err(AuthorityError::InvalidRevision);
         }
-        let mut known = vec![(self.digest, self.sequence)];
-        let mut forked = false;
-        for item in &evidence {
+        let mut window = crate::authority_window::AuthorityWindow::new(
+            self.digest,
+            self.sequence,
+            MAX_REVISIONS,
+        );
+        for (index, item) in evidence.iter().enumerate() {
             let revision = self.verify_signature(engine, item)?;
-            let parent = known.iter().find(|(digest, sequence)| {
-                *digest == revision.predecessor
-                    && sequence.checked_add(1) == Some(revision.sequence)
-            });
-            let Some(_) = parent else {
+            let result = window
+                .admit(
+                    self.digest(engine, &item.0)?,
+                    revision.predecessor,
+                    revision.sequence,
+                )
+                .map_err(|_| AuthorityError::InvalidRevision)?;
+            if result == crate::authority_window::Admission::Fork && index + 1 != evidence.len() {
                 return Err(AuthorityError::InvalidRevision);
-            };
-            if known
-                .iter()
-                .any(|(_, sequence)| *sequence == revision.sequence)
-            {
-                forked = true;
             }
-            known.push((self.digest(engine, &item.0)?, revision.sequence));
-        }
-        if forked && evidence.len() < 2 {
-            return Err(AuthorityError::InvalidRevision);
         }
         Ok(evidence)
     }
@@ -157,27 +153,30 @@ impl Checkpoint {
         }) {
             return Ok(Admission::Fork);
         }
-        let mut known = vec![(self.digest, self.sequence)];
+        use crate::authority_window::{Admission as WindowAdmission, AuthorityWindow, WindowError};
+        let mut window = AuthorityWindow::new(self.digest, self.sequence, MAX_REVISIONS);
         for item in &accepted {
             let prior = self.verify_signature(engine, item)?;
-            known.push((self.digest(engine, &item.0)?, prior.sequence));
+            window
+                .admit(
+                    self.digest(engine, &item.0)?,
+                    prior.predecessor,
+                    prior.sequence,
+                )
+                .map_err(|_| AuthorityError::InvalidRevision)?;
         }
-        let parent_digest_known = known
-            .iter()
-            .any(|(digest, _)| *digest == revision.predecessor);
-        if !known.iter().any(|(digest, sequence)| {
-            *digest == revision.predecessor && sequence.checked_add(1) == Some(revision.sequence)
-        }) {
-            if parent_digest_known {
-                return Err(AuthorityError::InvalidRevision);
-            }
-            return Err(AuthorityError::MissingPredecessor);
-        }
-        let already_forked = accepted.iter().any(|item| {
-            decode_candidate(&item.0).is_some_and(|prior| {
-                prior.sequence == revision.sequence && prior.predecessor == revision.predecessor
-            })
-        });
+        let result = window
+            .admit(
+                self.digest(engine, &candidate.0)?,
+                revision.predecessor,
+                revision.sequence,
+            )
+            .map_err(|error| match error {
+                WindowError::InvalidRevision => AuthorityError::InvalidRevision,
+                WindowError::MissingPredecessor => AuthorityError::MissingPredecessor,
+                WindowError::RevisionLimit => AuthorityError::RevisionLimit,
+            })?;
+        let already_forked = result == WindowAdmission::Fork;
         accepted.push(candidate);
         engine
             .table

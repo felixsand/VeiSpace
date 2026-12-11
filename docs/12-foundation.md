@@ -320,3 +320,21 @@ wire format, one static administrator key, and local document-to-device
 binding are fixtures; this does not implement production authority bootstrap,
 fork recovery, or dispatch. The production SDK still reports the notes
 profile as local-only, and G1/G2 remain open.
+
+### Candidate authority window extraction (unverified)
+
+P3.2 / ADR-004, ADR-052 / NFR-06 / G1, G2, G5: extract bounded
+predecessor and sequence bookkeeping into `authority_window.rs`, reused by
+controlled admission and persisted evidence validation. Exact-byte replay and
+Veilid signature checks remain in the fixture. Add tests for competing successor
+orders, missing predecessors, incorrect sequence and capacity. The module is
+compiled only in tests; no wire format, dependency, SDK or production publisher
+change. Existing stored fixture evidence format is unchanged; evidence after a
+fork is rejected during restoration. No production migration is introduced.
+
+`git diff --check` was run; Cargo is unavailable in this environment, so native,
+WASM, formatting, Clippy and bridge checks are not executed. No gate is closed.
+Next: run `ci/check.sh` and `ci/test-authority-browser.sh` in the pinned toolchain,
+then review root bootstrap, issuer binding and transfer/reset semantics before
+promoting the candidate beyond fixtures. Capacity exhaustion and fork recovery
+remain design gates; no publication is enabled.

@@ -382,3 +382,6 @@ mod durability_tests;
 
 #[cfg(test)]
 mod authority_transcript_tests;
+
+#[cfg(test)]
+mod authority_window;
