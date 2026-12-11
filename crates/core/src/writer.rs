@@ -9,17 +9,21 @@ impl Writer {
     pub async fn acquire(config: &VeilidConfig) -> Result<Self, Error> {
         use std::{fs, path::Path};
         let directory = Path::new(&config.table_store.directory);
-        fs::create_dir_all(directory).map_err(|_| Error::Storage)?;
+        fs::create_dir_all(directory).map_err(|error| {
+            crate::backend_error("writer_directory", error.kind(), Error::Storage)
+        })?;
         let file = fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(directory.join(format!("{}.writer.lock", config.namespace)))
-            .map_err(|_| Error::Storage)?;
+            .map_err(|error| crate::backend_error("writer_open", error.kind(), Error::Storage))?;
         file.try_lock().map_err(|err| match err {
             fs::TryLockError::WouldBlock => Error::Busy,
-            fs::TryLockError::Error(_) => Error::Storage,
+            fs::TryLockError::Error(error) => {
+                crate::backend_error("writer_lock", error.kind(), Error::Storage)
+            }
         })?;
         Ok(Self(file))
     }

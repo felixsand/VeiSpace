@@ -338,3 +338,30 @@ Next: run `ci/check.sh` and `ci/test-authority-browser.sh` in the pinned toolcha
 then review root bootstrap, issuer binding and transfer/reset semantics before
 promoting the candidate beyond fixtures. Capacity exhaustion and fork recovery
 remain design gates; no publication is enabled.
+
+### 01B — Native lifecycle diagnostics and qualification (candidate)
+
+ADR-051/052; NFR-06; G0/G5. User-reported macOS arm64 Rust 1.94.0
+results for 01A: 14/14 native core tests in serialized CI, strict Clippy
+and native/WASM builds passed; all 5 browser tests passed in installed
+Chrome 159.0.8154.59 (0.38 s). Default parallel execution intermittently
+failed with Startup/Storage; four-thread execution also passed once.
+No root cause established. SDK crates had zero unit tests in that run.
+
+01B bounds the two multi-thread fixture runtimes to two workers each,
+retaining parallel test execution and subprocess crash/writer checks.
+Native test-only diagnostics identify the failed startup/storage operation
+and opaque dependency error discriminant without printing error payloads,
+paths, configuration or secrets. Production error mapping is unchanged.
+The browser script now runs all core browser tests. A separate stability
+script runs ten workspace cycles with four harness threads and stops on
+first failure; it is not evidence of production concurrency qualification.
+No retry, global lock, dependency change or production security change.
+
+Validation of 01B: shell syntax and archive integrity checked; Rust
+compiler, rustfmt, Clippy and native/browser runtime unavailable here.
+Run ci/check.sh, ci/test-native-stability.sh and ci/test-authority-browser.sh
+on the pinned toolchain. If failures persist, use the operation and variant
+markers to narrow investigation; do not infer a resolved lifecycle defect
+from a single passing run. G0/G1/G2/G5 remain open as applicable. Next:
+resolve any remaining lifecycle failure before root identity work.

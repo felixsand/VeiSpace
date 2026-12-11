@@ -39,6 +39,17 @@ pub enum Error {
     Lifecycle,
 }
 
+// Keep dependency error payloads out of diagnostics: they may contain paths or secrets.
+fn backend_error<E>(operation: &'static str, error: E, mapped: Error) -> Error {
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    eprintln!(
+        "VeiSpace backend failure: {operation}; variant={:?}",
+        std::mem::discriminant(&error)
+    );
+    let _ = (operation, error);
+    mapped
+}
+
 /// Measurements for one committed full Loro snapshot.
 #[derive(Debug, PartialEq, Eq)]
 pub struct DocumentUsage {
@@ -77,15 +88,18 @@ impl Engine {
         let writer = writer::Writer::acquire(&config).await?;
         let api = api_startup(Arc::new(|_| {}), config)
             .await
-            .map_err(|_| Error::Startup)?;
+            .map_err(|error| backend_error("api_startup", error, Error::Startup))?;
         let result = async {
-            drop(api.protected_store().map_err(|_| Error::Storage)?);
+            drop(
+                api.protected_store()
+                    .map_err(|error| backend_error("protected_store", error, Error::Storage))?,
+            );
             let table = api
                 .table_store()
-                .map_err(|_| Error::Storage)?
+                .map_err(|error| backend_error("table_store", error, Error::Storage))?
                 .open("local_notes_v1", 2)
                 .await
-                .map_err(|_| Error::Storage)?;
+                .map_err(|error| backend_error("table_open", error, Error::Storage))?;
             Ok(table)
         }
         .await;
@@ -228,7 +242,7 @@ impl Engine {
 mod tests {
     use super::*;
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn veilid_local_capabilities() {
         use veilid_core::{DHTSchema, ValueData};
 
@@ -288,7 +302,7 @@ mod tests {
         engine.shutdown().await;
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn reopen_keeps_latest_snapshot_and_pending_token() {
         let root = tempfile::tempdir().unwrap();
         let child_path = std::env::var("VEISPACE_TEST_COMMIT_PATH").ok();
