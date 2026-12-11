@@ -441,3 +441,15 @@ changes. Rust unavailable in authoring environment; fmt, Clippy, compilation
 and runtime qualification pending. Expected 22 native and 13 browser tests.
 Actual process crash, signed registry evidence, successor acceptance, root
 reset and integration with Space authority remain outstanding; G1/G2/G4 open.
+
+### Batch 04 — Space authority semantic candidate
+
+FR-06/16, ADR-002/010/011/027/052; G1/G2/G4 remain open. Added test-only
+Space role, designated admin, sequential operation, revocation and rekey
+publication policy. Identity evidence, successor acceptance, fork detection
+and completed rotation are assumed inputs, not verified cryptographic events.
+No production APIs, network, key release, persistence or document integration.
+The pending-work assertion is a model only; existing controlled sender tests
+remain the actual durable pending-work evidence. Ownership transfer and root
+reset remain unresolved. Rust toolchain unavailable in delivery environment;
+expected native 25 and browser 16 tests, not executed here.

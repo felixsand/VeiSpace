@@ -152,3 +152,12 @@ verified public credential activation, substituted proof and missing secret;
 registry unauthorized issuer, sequence gap/replay, targeted revocation,
 revoked-device reuse rejection and explicit admin transfer. Actual process
 crash and authenticated registry transitions remain planned, not executed.
+
+### Batch 04 candidate Space policy
+
+Test designated admin versus other Owner devices, ReadWrite versus Read,
+explicit same-Owner admin transfer, stale sequence rejection, member removal,
+known device revocation, rekey blocking, fork blocking and no automatic admin
+successor. These are semantic fixtures, not signed-chain or durable document
+integration evidence. Pending: authenticated scoped revisions, successor proof,
+root reset, ownership transfer, actual epoch rotation and persistent outbox.

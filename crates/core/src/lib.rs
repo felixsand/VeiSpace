@@ -405,3 +405,6 @@ mod recovery_vectors;
 
 #[cfg(test)]
 mod identity_candidate;
+
+#[cfg(test)]
+mod space_candidate;
