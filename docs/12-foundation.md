@@ -63,10 +63,11 @@ reads the stored bytes and asks Loro to decode a snapshot. Failure stops the
 operation. Creating an existing note returns an error.
 
 A save edits a private working copy and exports a full Loro snapshot. The
-engine stages that snapshot in column 0 and a fresh 16-byte VLD0 change token
-in column 1 of the same TableDB transaction, keyed by the local note ID.
-Only commit success returns success to the caller. Repeated edits coalesce
-to the latest pending snapshot. The marker has no network encoding and
+engine stages that snapshot in column 0 and a pending record with a fresh
+16-byte VLD0 change token in column 1 of the same TableDB transaction. Both
+columns use the local note ID as their key.
+Only commit success returns success to the caller. Repeated edits share the latest full snapshot, which retains the Loro history
+needed to recover each recorded revision. The marker has no network encoding and
 confers no publication authority. No background operation removes it.
 
 The example caps new text at 256 KiB UTF-8 and stored snapshots at 2 MiB.
@@ -223,3 +224,32 @@ cases and restored the original text after a fresh browser process.
 The Flutter web build and the Playwright editor tests passed as well.
 After both injected failures, the editor kept the draft and reported the
 write error. Reopening the browser restored the previously saved text.
+
+## Local pending revision recovery (C62)
+
+Each successful save records its Loro frontier in the same TableStore
+transaction as the full snapshot. Rust callers can count the pending revisions
+and recover one revision's text by index, oldest first. An edit that replaces
+all visible text still leaves the earlier saved revision available after
+restart. A save at the same frontier does not add a duplicate revision.
+
+The pending record has a version prefix and uses Loro's frontier encoding.
+The current cap is 256 KiB for the record. A budget rejection preserves the
+last committed snapshot and revision list. On first read, a legacy 16-byte
+marker represents the current snapshot as a baseline revision. The next
+save upgrades the marker atomically. Legacy save boundaries were never
+recorded, so the API enumerates the legacy baseline and subsequent saves.
+Opening and editing the same store with an older engine would replace the
+revision index with a legacy token.
+
+This implements the local recovery part of C62. Signed revocation evidence,
+per-edit authorization provenance, the publication block reason and the
+coalescing control still need G2/G5 integration. The frontier list is local
+recovery metadata and confers no publication authority.
+
+The workspace verification passed eight Rust tests, including the native
+process restart and legacy upgrade. Formatting, Clippy, native builds and
+both Rust WASM builds also passed.
+The generated Dart browser restart and Flutter web editor regression
+suite also passed. Revision enumeration and recovery are Rust APIs in
+this step.

@@ -1,5 +1,5 @@
 use crate::{DocumentUsage, Error};
-use loro::{ExportMode, LoroDoc};
+use loro::{ExportMode, Frontiers, LoroDoc};
 
 const MAX_SNAPSHOT: usize = 2 * 1024 * 1024;
 const MAX_TEXT: usize = 256 * 1024;
@@ -22,6 +22,17 @@ impl Document {
 
     pub fn contents(&self) -> String {
         self.0.get_text("body").to_string()
+    }
+
+    pub fn frontier(&self) -> Frontiers {
+        self.0.oplog_frontiers()
+    }
+
+    pub fn contents_at(&self, frontier: &Frontiers) -> Result<String, Error> {
+        self.0
+            .checkout(frontier)
+            .map_err(|_| Error::InvalidPending)?;
+        Ok(self.contents())
     }
 
     pub fn usage(&self, snapshot_bytes: usize) -> DocumentUsage {

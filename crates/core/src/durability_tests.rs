@@ -58,7 +58,7 @@ async fn interrupted_edits_restore_matching_pairs() {
             assert_eq!(recovered, original);
         } else {
             assert_eq!(engine.read().await.unwrap().as_deref(), Some("replacement"));
-            assert_eq!(recovered.1.len(), 16);
+            assert_eq!(engine.pending_revision_count().await.unwrap(), 3);
             assert_ne!(recovered.1, original.1);
         }
         engine.shutdown().await;
@@ -145,4 +145,32 @@ async fn history_growth_can_exhaust_snapshot_budget() {
         }
     }
     panic!("fixture did not exhaust the snapshot budget");
+}
+
+#[tokio::test]
+async fn legacy_pending_token_preserves_existing_note_as_first_revision() {
+    let root = tempfile::tempdir().unwrap();
+    let config = config(root.path(), "VeiSpaceLegacyPending");
+    let mut engine = Engine::open(config.clone()).await.unwrap();
+    engine.create().await.unwrap();
+    engine.edit("legacy baseline").await.unwrap();
+    engine.table.store(PENDING, NOTE, &[29; 16]).await.unwrap();
+    engine.shutdown().await;
+
+    let mut engine = Engine::open(config.clone()).await.unwrap();
+    assert_eq!(engine.pending_revision_count().await.unwrap(), 1);
+    engine.edit("offline replacement").await.unwrap();
+    engine.shutdown().await;
+
+    let engine = Engine::open(config).await.unwrap();
+    assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
+    assert_eq!(
+        engine.recover_pending_revision(0).await.unwrap().as_deref(),
+        Some("legacy baseline")
+    );
+    assert_eq!(
+        engine.recover_pending_revision(1).await.unwrap().as_deref(),
+        Some("offline replacement")
+    );
+    engine.shutdown().await;
 }

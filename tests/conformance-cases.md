@@ -93,3 +93,7 @@ and Chromium two-tab editor test. See the [writer ownership implementation recor
 
 C59 and C63 implementation coverage is mapped in the [local usage and
 save failure qualification record](../docs/12-foundation.md#local-usage-and-save-failure-qualification-c59-and-c63).
+
+C62 local recovery is covered by the abrupt native restart test with two
+distinct offline edits and the legacy marker upgrade test. Authenticated
+revocation and publication behavior remain separate checks under G2.

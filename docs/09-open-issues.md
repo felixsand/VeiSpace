@@ -82,3 +82,9 @@ C59 and C63 now have executable regression cases for the notes profile.
 G5 still requires qualification of physical power loss and real backend
 capacity and eviction behavior. Track removal of the local IndexedDB patch
 against upstream release evidence and the two browser rejection scenarios.
+
+C62 local recovery now retains distinct saved Loro frontiers atomically.
+The remaining gate work is to bind edits to reviewed authority evidence,
+surface the authorization block reason and demonstrate zero submissions
+after authenticated revocation. Keep pending history until that policy can
+safely retire it.

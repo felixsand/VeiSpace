@@ -1,7 +1,9 @@
 mod document;
+mod pending;
 mod writer;
 
 use document::Document;
+use pending::PendingRevisions;
 use std::sync::Arc;
 use thiserror::Error;
 use veilid_core::{api_startup, TableDB, VeilidAPI, VeilidConfig, CRYPTO_KIND_VLD0};
@@ -13,6 +15,8 @@ const PENDING: u32 = 1;
 
 #[derive(Debug, Error)]
 pub enum Error {
+    #[error("Pending revision record is invalid")]
+    InvalidPending,
     #[error("Local replica already has a writer")]
     Busy,
     #[error("Veilid startup failed")]
@@ -129,16 +133,48 @@ impl Engine {
         if self.load().await?.is_some() {
             return Err(Error::Exists);
         }
-        self.persist(&Document::new()).await
+        self.persist(&Document::new(), PendingRevisions::default())
+            .await
     }
 
     pub async fn edit(&mut self, value: &str) -> Result<(), Error> {
         let doc = self.load().await?.ok_or(Error::Missing)?;
+        let pending = self.pending(&doc).await?;
         doc.replace(value)?;
-        self.persist(&doc).await
+        self.persist(&doc, pending).await
     }
 
-    async fn persist(&self, doc: &Document) -> Result<(), Error> {
+    async fn pending(&self, doc: &Document) -> Result<PendingRevisions, Error> {
+        let bytes = self
+            .table
+            .load(PENDING, NOTE)
+            .await
+            .map_err(|_| Error::Storage)?
+            .ok_or(Error::InvalidPending)?;
+        PendingRevisions::decode(&bytes, doc.frontier())
+    }
+
+    /// Count locally recoverable pending revisions, oldest first.
+    pub async fn pending_revision_count(&self) -> Result<usize, Error> {
+        match self.load().await? {
+            Some(doc) => Ok(self.pending(&doc).await?.len()),
+            None => Ok(0),
+        }
+    }
+
+    /// Recover a local revision from its zero-based index.
+    pub async fn recover_pending_revision(&self, index: usize) -> Result<Option<String>, Error> {
+        let Some(doc) = self.load().await? else {
+            return Ok(None);
+        };
+        let pending = self.pending(&doc).await?;
+        pending
+            .get(index)
+            .map(|frontier| doc.contents_at(frontier))
+            .transpose()
+    }
+
+    async fn persist(&self, doc: &Document, pending: PendingRevisions) -> Result<(), Error> {
         let bytes = doc.snapshot()?;
         // A fresh local change token identifies the latest unsent snapshot.
         let token = self
@@ -148,9 +184,10 @@ impl Engine {
             .get(CRYPTO_KIND_VLD0)
             .ok_or(Error::Crypto)?
             .random_bytes(16);
+        let pending = pending.encode(&token, doc.frontier())?;
         let tx = self.table.transact();
         if tx.store(SNAPSHOT, NOTE, &bytes).await.is_err()
-            || tx.store(PENDING, NOTE, &token).await.is_err()
+            || tx.store(PENDING, NOTE, &pending).await.is_err()
         {
             tx.rollback();
             return Err(Error::Storage);
@@ -255,16 +292,20 @@ mod tests {
                 engine.read().await.unwrap().as_deref(),
                 Some("committed 🌲")
             );
+            assert_eq!(engine.pending_revision_count().await.unwrap(), 3);
             assert_eq!(
-                engine
-                    .table
-                    .load(PENDING, NOTE)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .len(),
-                16
+                engine.recover_pending_revision(0).await.unwrap().as_deref(),
+                Some("")
             );
+            assert_eq!(
+                engine.recover_pending_revision(1).await.unwrap().as_deref(),
+                Some("offline first")
+            );
+            assert_eq!(
+                engine.recover_pending_revision(2).await.unwrap().as_deref(),
+                Some("committed 🌲")
+            );
+            assert_eq!(engine.recover_pending_revision(3).await.unwrap(), None);
             engine.shutdown().await;
             return;
         }
@@ -281,9 +322,10 @@ mod tests {
         assert_eq!(engine.read().await.unwrap(), None);
         engine.create().await.unwrap();
         assert!(matches!(engine.create().await, Err(Error::Exists)));
+        engine.edit("offline first").await.unwrap();
         engine.edit("committed 🌲").await.unwrap();
         let pending = engine.table.load(PENDING, NOTE).await.unwrap().unwrap();
-        assert_eq!(pending.len(), 16);
+        assert_eq!(engine.pending_revision_count().await.unwrap(), 3);
         let abandoned = engine.table.transact();
         abandoned
             .store(SNAPSHOT, NOTE, b"uncommitted")
