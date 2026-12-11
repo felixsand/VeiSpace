@@ -97,3 +97,8 @@ save failure qualification record](../docs/12-foundation.md#local-usage-and-save
 C62 local recovery is covered by the abrupt native restart test with two
 distinct offline edits and the legacy marker upgrade test. Authenticated
 revocation and publication behavior remain separate checks under G2.
+
+The native G1 identity-revocation fixture exercises exact CBOR bytes,
+field-by-field signature binding, signing key replacement and rejection of
+noncanonical input with a valid signature. It covers part of C01–C03.
+WASM parity, production wire vectors and signed authority admission remain open.

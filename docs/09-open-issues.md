@@ -94,3 +94,8 @@ existing notes. C62 still needs the G1 authorization transcript and the G2
 verified authority reducer before a shared preflight can accept revocation
 evidence. The proposed preflight and its sender assertions are recorded in
 the security specification.
+
+The identity revocation transcript candidate has native exact-byte and
+Veilid signature-binding fixtures. G1 review and wire registration remain
+open. G2 still needs validated issuer-to-key binding, replay and fork
+handling, and integration into the C62 sender test.

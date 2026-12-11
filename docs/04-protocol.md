@@ -111,3 +111,39 @@ ACK identifies exact durable coverage (not simply network receipt), signed by cu
 ## 8. Required freeze artifacts before v1
 
 Registered numeric message and field IDs; exact canonical CBOR profile and rejection rules; CDDL per message; ID derivations, signature transcripts, key schedule and suite registry; sequential identity registry and Space administrative chain/epoch state machine; discovery record schema and locators; chunk and manifest layout/limits; checkpoint and ACK rules; invitation/acceptance protocol; version transitions; golden positive/negative vectors (canonical bytes, hashes, signatures, ciphertext, merge results). Publish fixtures only after review; no fabricated vectors. See open gates G1-G6 and test cases.
+
+### Identity revocation transcript candidate for G1 review
+
+The native fixture encodes one definite-length CBOR array with fields in this
+order. It signs the complete byte sequence with Veilid VLD0.
+
+| Position | Field | Fixture type |
+|---:|---|---|
+| 0 | Identity revision domain | Text `veispace.identity.revision` |
+| 1 | Transcript version | Unsigned integer `1` |
+| 2 | Suite label | Text `VLD0` |
+| 3 | Identity scope | 32-byte string |
+| 4 | Authority generation | Unsigned integer |
+| 5 | Revision sequence | Unsigned integer |
+| 6 | Predecessor digest | 32-byte string |
+| 7 | Issuing device | 32-byte string |
+| 8 | Operation discriminator | Unsigned integer `1` in the fixture |
+| 9 | Revoked device | 32-byte string |
+
+The array shape is a proposal for a signing transcript independent of the
+outer envelope. The field values and discriminator are fixture values.
+G1 review must approve identifier derivation, version and operation registry,
+the complete transcript grammar, strict bounded canonical decoding, and
+native/WASM verification vectors. The fixture uses an ephemeral Veilid
+keypair and treats device IDs as opaque synthetic values. The future verifier
+must resolve the issuer to the signing key in validated identity state.
+
+G2 must validate the authorized issuer, current generation, sequence and
+predecessor independently of successful signature verification. It must
+deduplicate valid replay, quarantine forks, and persist the accepted state
+before the shared publication check uses it. The fixture raw-byte signature
+test exercises binding of the fields and rejection of altered bytes. The
+fixture decoder caps input at 200 bytes, checks the shape, and compares the
+canonical re-encoding with the input. It rejects a longer encoding of
+version 1 even when Veilid verifies a signature produced over those exact
+bytes. A production decoder still requires review.

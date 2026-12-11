@@ -271,3 +271,15 @@ author bindings and sender-side enforcement remain G2/G5 work.
 `ci/check.sh` passed with nine Rust tests, including the new publication-status
 case, along with formatting, Clippy, native builds and both WASM builds.
 The generated Dart browser restart and Flutter editor regression suite also passed.
+
+### G1 identity revocation transcript candidate
+
+The native fixture encodes the proposed transcript using Ciborium 0.2.2, a
+pinned test dependency already present in the workspace lockfile. It checks
+exact bytes against an independently constructed expectation and uses Veilid
+VLD0 to verify binding across all ten fields. The fixture also rejects an
+alternate integer encoding signed with the original key. The workspace passed
+11 Rust tests, formatting, Clippy, native builds and both WASM builds through
+`ci/check.sh`. Signature and canonical decoding fixtures ran on native Linux.
+The transcript remains a proposal and the fixture is compiled only in native
+tests. See [the protocol proposal](04-protocol.md#identity-revocation-transcript-candidate-for-g1-review).
