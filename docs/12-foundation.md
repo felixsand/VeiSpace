@@ -397,3 +397,16 @@ implemented. G1/G2/G4 remain open. Rust toolchain unavailable in editing
 environment; no Rust tests, formatting or Clippy executed here. Expected
 counts: 16 native, 7 browser. Next: qualify fixture, review mnemonic and
 VLD0 APIs before implementing recovery.
+
+### P3.2B.1 — mnemonic representation candidate
+
+User-reported P3.2A qualification: 16/16 native, 160/160 parallel regression
+executions, 7/7 browser, formatting, Clippy and native/WASM builds passed.
+ADR-030/051/052, FR-01, G1/G2/G4: add a test-only BIP39 English mnemonic
+roundtrip and bounded negative inputs, linked to candidate HKDF derivation.
+No runtime API, root key import, persistence or network change. New exact
+bip39 dev dependency requires local Cargo lock resolution and license review;
+existing lock deliberately retained until Cargo resolves it. Rust unavailable
+in editing environment; tests and formatting not executed. Expected counts
+17 native and 8 browser. Next: qualify dependency and mnemonic fixture,
+then review deterministic VLD0 import and secure entropy generation.

@@ -61,3 +61,17 @@ license review; 24-word roundtrip, checksum and unknown-word rejection,
 length and normalization bounds; deterministic VLD0 public descriptor and
 independent device keys; entropy source failure handling; native/browser
 vectors and no persistence/logging of secrets. No gate closure implied.
+
+## P3.2B.1 — mnemonic representation candidate
+
+Select exact bip39 2.2.2 as a proposed test-only dependency, with English,
+std and zeroize support. Review resolved transitive dependencies and licenses
+before acceptance. Canonical input is exactly 24 lowercase ASCII words,
+separated by single ASCII spaces, at most 215 bytes; no normalization,
+passphrase or alternate language. Library validates vocabulary and checksum.
+Synthetic all-zero entropy must encode as 23 `abandon` words followed by
+`art`; roundtrip must preserve entropy and candidate HKDF output. Reject
+unknown words, checksum errors, wrong length, case and whitespace variants.
+Zeroizing buffers and library zeroize support are best-effort, not proof
+of complete secret erasure. No real entropy generation or VLD0 import yet:
+review pinned APIs and entropy failure semantics before those steps.

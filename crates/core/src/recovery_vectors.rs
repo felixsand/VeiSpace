@@ -42,3 +42,49 @@ fn candidate_recovery_known_answers() {
     changed[0] ^= 1;
     assert!(*root != *derive(&changed, ROOT));
 }
+
+// Candidate canonical English representation. No user-facing API.
+fn recover_phrase(phrase: &str) -> Option<Zeroizing<[u8; 32]>> {
+    if phrase.len() > 215
+        || phrase.split(' ').count() != 24
+        || !phrase.bytes().all(|b| b.is_ascii_lowercase() || b == b' ')
+        || phrase.split(' ').any(str::is_empty)
+    {
+        return None;
+    }
+    let mnemonic = bip39::Mnemonic::parse_in_normalized(bip39::Language::English, phrase).ok()?;
+
+    let (entropy, len) = mnemonic.to_entropy_array();
+    let entropy = Zeroizing::new(entropy);
+
+    if len != 32 {
+        return None;
+    }
+
+    let mut recovered = Zeroizing::new([0u8; 32]);
+    recovered.copy_from_slice(&entropy[..32]);
+    Some(recovered)
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn candidate_mnemonic_roundtrip_and_rejection() {
+    let entropy = Zeroizing::new([0u8; 32]);
+    let mnemonic = bip39::Mnemonic::from_entropy_in(bip39::Language::English, &entropy[..])
+        .expect("synthetic 256-bit entropy");
+    let phrase = Zeroizing::new(mnemonic.to_string());
+    let expected = format!("{}art", "abandon ".repeat(23));
+    assert!(*phrase == expected);
+    let recovered = recover_phrase(&phrase).expect("valid synthetic phrase");
+    assert!(*recovered == *entropy);
+    assert!(*derive(&recovered, ROOT) == *derive(&entropy, ROOT));
+    let invalid_checksum = "abandon ".repeat(24).trim_end().to_owned();
+    assert!(recover_phrase(&invalid_checksum).is_none());
+    assert!(recover_phrase(&phrase.replace("art", "unknownword")).is_none());
+    assert!(recover_phrase(&phrase.replace(" ", "  ")).is_none());
+    assert!(recover_phrase(&phrase.to_uppercase()).is_none());
+    assert!(recover_phrase(&phrase.replace(" ", "\u{00a0}")).is_none());
+    assert!(recover_phrase(&format!(" {}", phrase.as_str())).is_none());
+    assert!(recover_phrase(&"abandon ".repeat(12)).is_none());
+    assert!(recover_phrase(&"a".repeat(216)).is_none());
+}
