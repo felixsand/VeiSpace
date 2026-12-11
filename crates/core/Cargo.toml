@@ -22,6 +22,9 @@ getrandom = { version = "0.2", features = ["js"] }
 
 [dev-dependencies]
 ciborium = "=0.2.2"
+hkdf = "=0.12.4"
+sha2 = "=0.10.9"
+zeroize = "=1.9.2"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "=0.3.80"

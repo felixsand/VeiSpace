@@ -382,3 +382,18 @@ No production identity, seed derivation, credential persistence or wire
 registration. G1/G2/G4 remain open. Expected counts after this change:
 15 native core tests and 6 browser tests. Rust checks not executed in the
 editing environment; qualification must be repeated on the pinned toolchain.
+
+### P3.2A — recovery derivation candidate
+
+User-reported 01C qualification on macOS: 15/15 native, 150/150 parallel
+regression executions and 6/6 browser tests; CI and preflight passed.
+Added test-only HKDF known-answer and domain-separation fixture, with
+synthetic inputs and zeroizing input/output buffers. Expected bytes were
+independently computed using Python standard-library HMAC-SHA256.
+Existing locked crypto versions are now direct dev dependencies; the
+workspace lock entry was updated manually and requires Cargo validation.
+No mnemonic library or deterministic VLD0 import has been selected or
+implemented. G1/G2/G4 remain open. Rust toolchain unavailable in editing
+environment; no Rust tests, formatting or Clippy executed here. Expected
+counts: 16 native, 7 browser. Next: qualify fixture, review mnemonic and
+VLD0 APIs before implementing recovery.

@@ -399,3 +399,6 @@ mod authority_transcript_tests;
 
 #[cfg(test)]
 mod authority_window;
+
+#[cfg(test)]
+mod recovery_vectors;

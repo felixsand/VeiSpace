@@ -28,3 +28,36 @@ Acceptance: independent review of exact algorithms and pinned APIs; bounded
 canonical decoding and negative vectors; native/WASM parity; no secret logging;
 no silent downgrade; crash-safe device persistence; explicit unsupported-platform
 behavior. The fixture is not a credential verifier and does not close any gate.
+
+## P3.2A — recovery derivation candidate (G1 review pending)
+
+Propose BIP39 English, 256-bit entropy and 24 words, using a maintained
+library for encoding, checksum and decoding. Candidate input to HKDF is
+recovered raw 32-byte entropy, NOT the BIP39 64-byte PBKDF2 wallet seed.
+No optional passphrase in this candidate; no silent normalization or
+fallback to another suite. Review whitespace and Unicode policy explicitly.
+This choice is not yet approved and is not a wallet interoperability claim.
+
+The executable fixture uses HKDF-SHA256 (hkdf 0.12.4, sha2 0.10.9),
+synthetic entropy 00 through 1f, salt ASCII `veispace.fixture.recovery.v1`,
+and exact ASCII info `root-signing-seed` or `other-purpose`, output 32 bytes.
+Expected outputs respectively:
+
+- `90358a1eb8475be46c311c3ccdd25c0c6e3574ef96f6dd3319ddb1fa5101d402`
+- `015eb793f60c49e48f89e81a7547f25ef48fc64b099b1886afdc33341bf76143`
+
+Fixture labels are deliberately not production domains. The output is not
+yet a VLD0 private key. Review the pinned Veilid deterministic key import
+or derivation API and key representation before connecting this output to
+signing. Device keys must remain independently generated, not derived from
+root entropy. No new runtime dependency or public API is introduced.
+
+Use Zeroizing for fixture input and output buffers; this does not prove
+zeroization of HKDF internal state, compiler copies, browser/FFI strings or
+runtime memory. Production review must address those separately.
+
+Remaining acceptance: maintained mnemonic library selection and pinned
+license review; 24-word roundtrip, checksum and unknown-word rejection,
+length and normalization bounds; deterministic VLD0 public descriptor and
+independent device keys; entropy source failure handling; native/browser
+vectors and no persistence/logging of secrets. No gate closure implied.

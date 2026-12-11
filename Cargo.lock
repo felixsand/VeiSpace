@@ -4582,9 +4582,11 @@ dependencies = [
  "ciborium",
  "futures",
  "getrandom 0.2.17",
+ "hkdf 0.12.4",
  "js-sys",
  "loro",
  "rusqlite",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4592,6 +4594,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wasm-bindgen-test",
+ "zeroize",
 ]
 
 [[package]]

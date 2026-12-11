@@ -115,3 +115,13 @@ missing predecessor is not admitted, and descendants after a known fork are
 rejected. The fixture bounds its stored chain at 32 revisions. This is
 controlled sender coverage, with shared authority bootstrap and real transport
 qualification still open.
+
+### P3.2A recovery candidate (G1, ADR-030)
+
+- Synthetic entropy 00..1f: exact HKDF outputs in the identity proposal;
+  repeat input yields same output, changed entropy and purpose differ.
+  Implemented fixture; native/browser execution pending.
+- Mnemonic roundtrip, invalid checksum, unknown words, wrong word count,
+  normalization and bounds: planned, not implemented.
+- Recovered VLD0 public descriptor parity, independent fresh device keys,
+  no root retention across restart: planned, not implemented.
