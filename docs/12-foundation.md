@@ -418,3 +418,16 @@ ADR-009/030; G1 remains open. Added test-only native/browser platform
 entropy and recovery roundtrip using existing locked getrandom 0.2.17.
 No production API, persistence or network changes. Rust execution pending;
 VLD0 deterministic key import and device integration remain outstanding.
+
+### Batch 02 — identity foundation candidate (partial, unqualified)
+
+Prior P3.2B.2a user-reported qualification: 18 native, 180 parallel regression,
+9 browser tests passed. Batch 02 adds two test-only cases: deterministic root
+reconstruction with independent device proofs and ProtectedStore readback;
+fail-closed bootstrap state classification. See docs/13 for source evidence
+and remaining security decisions. Direct test dependency ed25519-dalek
+3.0.0 is already locked; workspace lock dependency edge updated manually.
+Rust tooling unavailable in authoring environment: compilation, formatting,
+Clippy and runtime tests not executed. Expected 20 native and 11 browser
+cases. Actual credential persistence, restart/crash tests, secure platform
+handles, registered identity IDs and production activation remain pending.

@@ -87,3 +87,26 @@ Distinct random samples are a smoke check, not an entropy quality proof.
 No device or root key is created by this fixture. G1 review must confirm
 whether Veilid-native randomness should replace this candidate.
 Deterministic VLD0 import remains blocked on exact pinned API evidence.
+
+### Batch 02 candidate integration (G1/G2/G4 open)
+
+Pinned Veilid 0.5.7 source inspection: `crypto/crypto_system/vld0/mod.rs`
+uses Ed25519 32-byte signing seeds, public keys from `verifying_key`, and
+prehashed, context-bound signing. Its typed key constructors copy bytes.
+Use its already locked ed25519-dalek 3.0.0 only to derive the public key;
+all proof signing and verification remain Veilid operations. This is a
+proposed narrow dependency exception, not an approved production suite.
+The candidate public identity is the typed root public key, not a registered
+user identifier. Proofs bind root and device keys in separate domains;
+challenge freshness, registry generation and canonical decoder remain open.
+
+ProtectedStore native uses keyring or configured disk fallback; WASM uses
+localStorage. The fixture stores only an independently generated device
+secret, verifies the readback against its public key, and removes it.
+It does not establish secure browser storage or restart durability. Veilid
+byte containers and internal signing copies are not proven zeroizing.
+No root phrase or root seed is persisted. The bootstrap state model blocks
+activation when either record is absent or verification fails; actual
+cross-store interruption recovery and public credential persistence remain
+unimplemented. Do not silently delete orphaned secrets or overwrite an
+existing identity. Production activation remains blocked by review.

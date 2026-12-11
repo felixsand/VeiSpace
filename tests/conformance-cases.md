@@ -133,3 +133,16 @@ qualification still open.
   same entropy and HKDF output. Independent sample differs. Implemented,
   native/browser execution pending. Entropy failure injection and VLD0
   root identity conformance remain planned.
+
+### Batch 02 candidate identity fixtures (not executed)
+
+- Same valid recovery phrase reconstructs the same VLD0 public key; changed
+  entropy yields a different key; invalid phrase rejected.
+- Veilid validates reconstructed keys and root/device proof domains;
+  substituted device and incorrect verifier rejected.
+- Device secret ProtectedStore readback validates against its public key;
+  mismatched key rejected; fixture slot removed. No root secret stored.
+- Missing credential or secret and failed verification block activation in
+  the state model. Real interrupted writes and restart recovery remain future
+  integration tests. Native fixture disk and browser localStorage are not
+  evidence of secure keychain persistence.

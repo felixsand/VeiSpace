@@ -7,10 +7,10 @@ use zeroize::Zeroizing;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 const SALT: &[u8] = b"veispace.fixture.recovery.v1";
-const ROOT: &[u8] = b"root-signing-seed";
+pub(super) const ROOT: &[u8] = b"root-signing-seed";
 const OTHER: &[u8] = b"other-purpose";
 
-fn derive(entropy: &[u8; 32], purpose: &[u8]) -> Zeroizing<[u8; 32]> {
+pub(super) fn derive(entropy: &[u8; 32], purpose: &[u8]) -> Zeroizing<[u8; 32]> {
     let mut output = Zeroizing::new([0; 32]);
     Hkdf::<Sha256>::new(Some(SALT), entropy)
         .expand(purpose, &mut output[..])
@@ -44,7 +44,7 @@ fn candidate_recovery_known_answers() {
 }
 
 // Candidate canonical English representation. No user-facing API.
-fn recover_phrase(phrase: &str) -> Option<Zeroizing<[u8; 32]>> {
+pub(super) fn recover_phrase(phrase: &str) -> Option<Zeroizing<[u8; 32]>> {
     if phrase.len() > 215
         || phrase.split(' ').count() != 24
         || !phrase.bytes().all(|b| b.is_ascii_lowercase() || b == b' ')

@@ -402,3 +402,6 @@ mod authority_window;
 
 #[cfg(test)]
 mod recovery_vectors;
+
+#[cfg(test)]
+mod identity_candidate;
