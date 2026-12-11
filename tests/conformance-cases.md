@@ -180,3 +180,7 @@ Batch 08 extends the existing publication restart case with persisted signed
 transfer replay, ProtectedStore epoch recovery, incomplete state rejection,
 invalid acceptance and missing key rejection. Orderly restart only; no
 production security or atomic cross-store claim. Expected counts unchanged.
+
+Batch 09 candidate (qualification pending): missing activation commitment and
+mixed authority/epoch generation reject encrypted outbox recovery; pending
+local revisions remain intact. Consistent-generation rollback is not covered.

@@ -120,7 +120,23 @@ async fn recover(engine: &Engine, genesis: &PublicKey) -> Option<Vec<u8>> {
     let crypto = engine.api.crypto().ok()?;
     let suite = crypto.get(CRYPTO_KIND_VLD0)?;
     let authority = restore(&*suite, genesis, &state)?;
+    let committed: String = engine.table.load_json(SNAPSHOT, ACTIVATION).await.ok()??;
+    if committed != activation(&*suite, &state, &key) {
+        return None;
+    }
     open(&*suite, &authority, &key, &record)
+}
+
+// A local activation commitment binds the exact authority evidence and epoch.
+// This detects mixed writes, not rollback of an entire consistent generation.
+const ACTIVATION: &[u8] = b"fixture-activation-v1";
+
+fn activation(suite: &dyn CryptoSystem, state: &State, key: &SharedSecret) -> String {
+    let mut bytes = zeroize::Zeroizing::new(Vec::new());
+    let bare = key.ref_value();
+    let secret: &[u8] = bare.as_ref();
+    ciborium::into_writer(&("fixture.activation", state, secret), &mut *bytes).unwrap();
+    suite.generate_hash(&bytes).to_string()
 }
 
 // Typed local record, not a peer decoder. Signature covers all chunk bytes and nonces.
@@ -251,7 +267,7 @@ async fn encrypted_outbox_restart_and_authority_gate() {
     engine.edit(&text).await.unwrap();
     let pending = engine.recover_pending_revision(1).await.unwrap().unwrap();
     assert_eq!(pending, text);
-    let (genesis, state, record) = {
+    let (genesis, state, record, commitment, original_key) = {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
         let admin = suite.generate_keypair();
@@ -289,7 +305,8 @@ async fn encrypted_outbox_restart_and_authority_gate() {
             .unwrap();
         let genesis = admin.key();
         let state = (genesis.clone(), vec![(next.key(), proof, acceptance)]);
-        (genesis, state, record)
+        let commitment = activation(&*suite, &state, &key);
+        (genesis, state, record, commitment, key)
     };
     assert!(recover(&engine, &genesis).await.is_none());
     engine
@@ -302,8 +319,37 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         .store_json(SNAPSHOT, SLOT, &record)
         .await
         .unwrap();
+    assert!(recover(&engine, &genesis).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, ACTIVATION, &commitment)
+        .await
+        .unwrap();
     engine.shutdown().await;
     let engine = Engine::open(config).await.unwrap();
+    assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
+    // Simulate a replacement epoch written before activation. Never open the
+    // old record with a mixed generation, and never delete the pending edit.
+    let replacement = {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        suite.random_shared_secret()
+    };
+    engine
+        .api
+        .protected_store()
+        .unwrap()
+        .save_user_secret(EPOCH_SLOT, replacement.ref_value().as_ref())
+        .unwrap();
+    assert!(recover(&engine, &genesis).await.is_none());
+    // Recover the original key only in this synthetic test via a separate
+    // saved fixture value; production needs generation-specific secret slots.
+    engine
+        .api
+        .protected_store()
+        .unwrap()
+        .save_user_secret(EPOCH_SLOT, original_key.ref_value().as_ref())
+        .unwrap();
     assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
     let mut recovered: Record = engine
         .table
@@ -351,5 +397,6 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         Some(text.as_str())
     );
     engine.table.delete(SNAPSHOT, SLOT).await.unwrap();
+    engine.table.delete(SNAPSHOT, ACTIVATION).await.unwrap();
     engine.shutdown().await;
 }

@@ -484,3 +484,13 @@ retaining pending revisions. No production API or network changes. Genesis
 trust persistence, rollback detection, atomic cross-store activation, actual
 crash testing, rotation and automatic registry revocation remain outstanding.
 Rust unavailable in authoring environment; compilation and tests pending.
+
+### Batch 09 — mixed-generation recovery candidate
+FR-06/16, ADR-051/052; G1/G2/G4/G5 remain open. The test-only outbox
+recovery now requires a local activation commitment over the exact authority
+history and epoch secret. Missing activation and a replacement secret written
+before activation fail closed. The fixture restores its original in-memory key
+for subsequent negative tests. This is not atomic activation, rollback
+protection, automatic rotation or registry-backed revocation. No network or
+production API changes. Cargo unavailable; native/WASM qualification pending.
+Next: generation-specific protected slots and authenticated registry evidence.
