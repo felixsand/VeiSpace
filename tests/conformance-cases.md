@@ -171,3 +171,5 @@ DH keypairs and recipient/context-bound synthetic envelope. Native and WASM.
 Still required: authenticated predecessor chain and fork integration, root recovery,
 real epoch serialization and recipient authorization, durable publication and nonce
 lifecycle, independently reviewed vectors and bounded decoding (G1/G2).
+
+Batch 06 candidate (pending execution): extend `crypto_candidate::signed_transfer_and_encrypted_epoch_candidates` with actual replacement epoch wrapping, issuer signature, durable pending revision read, single-chunk encryption and manifest signature, wrong epoch and tampered manifest/chunk checks, competing signed evidence and retained pending work. This is a local fixture, not a production protocol or executed conformance result.

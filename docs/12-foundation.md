@@ -466,3 +466,6 @@ root takeover, durable publication or crash recovery. Those remain review items.
 No dependencies changed. Rust toolchain unavailable in authoring environment;
 compilation, formatting, Clippy and native/browser execution pending. Expected
 26 native and 17 browser tests, not executed results.
+
+### Batch 06 candidate integration (qualification pending)
+P3.3/P5.1, ADR-051/052, G1/G2/G5: extend the local cryptographic fixture to wrap an actual replacement epoch key, sign the envelope context and ciphertext, encrypt a recovered durable pending revision, sign a single-chunk ciphertext manifest, and exercise the existing bounded authority window with competing signed transfer evidence. No network or production API changes. The fixture uses synthetic scope and trusted in-process keys; it is not an authenticated reducer, parser, durable encrypted outbox, recipient authorization implementation or complete manifest format. Pending work is retained; no publication or ACK occurs. Native and WASM execution, formatting and Clippy are pending on the qualification host; Cargo is unavailable in the authoring environment. Next: reviewed transcript binding of predecessor and registry eligibility, persistent reducer and bounded object parser before network use.

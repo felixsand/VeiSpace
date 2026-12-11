@@ -1,7 +1,10 @@
 //! Local G1/G2 cryptographic experiments, not a registered wire protocol.
 use super::*;
+use crate::authority_window::{Admission, AuthorityWindow};
+use veilid_core::{BareSharedSecret, SharedSecret};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test;
+use zeroize::Zeroizing;
 
 fn context(domain: &str, scope: u8, epoch: u64, binding: &str) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -16,7 +19,7 @@ async fn signed_transfer_and_encrypted_epoch_candidates() {
     #[cfg(not(target_arch = "wasm32"))]
     let dir = tempfile::tempdir().unwrap();
     #[cfg(not(target_arch = "wasm32"))]
-    let engine = {
+    let mut engine = {
         let mut config = VeilidConfig::new(
             "VeiSpaceCryptoFixture",
             "VeiSpace",
@@ -28,7 +31,11 @@ async fn signed_transfer_and_encrypted_epoch_candidates() {
         Engine::open(config).await.unwrap()
     };
     #[cfg(target_arch = "wasm32")]
-    let engine = Engine::start(None).await.unwrap();
+    let mut engine = Engine::start(None).await.unwrap();
+    engine.create().await.unwrap();
+    engine.edit("synthetic pending content").await.unwrap();
+    let pending = engine.recover_pending_revision(1).await.unwrap().unwrap();
+    assert_eq!(pending, "synthetic pending content");
     {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
@@ -100,8 +107,8 @@ async fn signed_transfer_and_encrypted_epoch_candidates() {
             .generate_shared_secret(&sender.key(), &other.secret(), &envelope_context)
             .unwrap();
         let envelope_nonce = suite.random_nonce();
-        // Synthetic payload only: no production epoch serialization or distribution.
-        let payload = b"synthetic epoch package";
+        let epoch_bytes = rotated.ref_value();
+        let payload = epoch_bytes.as_ref();
         let envelope = suite
             .encrypt_aead(payload, &envelope_nonce, &wrapping, Some(&envelope_context))
             .unwrap();
@@ -124,6 +131,130 @@ async fn signed_transfer_and_encrypted_epoch_candidates() {
                 Some(&envelope_context)
             )
             .is_err());
+        // Authenticate the envelope issuer and exact ciphertext before opening.
+        let mut envelope_body = envelope_context.clone();
+        ciborium::into_writer(&(envelope_nonce.to_string(), &envelope), &mut envelope_body)
+            .unwrap();
+        let issuer_proof = suite
+            .sign(&successor.key(), &successor.secret(), &envelope_body)
+            .unwrap();
+        assert!(suite
+            .verify(&successor.key(), &envelope_body, &issuer_proof)
+            .unwrap());
+        assert!(!suite
+            .verify(&admin.key(), &envelope_body, &issuer_proof)
+            .unwrap());
+        let opened = Zeroizing::new(
+            suite
+                .decrypt_aead(
+                    &envelope,
+                    &envelope_nonce,
+                    &unwrapping,
+                    Some(&envelope_context),
+                )
+                .unwrap(),
+        );
+        assert_eq!(opened.len(), 32);
+        let recovered_epoch =
+            SharedSecret::new(CRYPTO_KIND_VLD0, BareSharedSecret::new(opened.as_slice()));
+
+        // Local bounded object: one chunk, signed ciphertext manifest, no network.
+        assert!(pending.len() <= 1024);
+        let object_nonce = suite.random_nonce();
+        let object_aad = context("fixture.space.chunk", 1, 2, "object-2:0:1");
+        let chunk = suite
+            .encrypt_aead(
+                pending.as_bytes(),
+                &object_nonce,
+                &recovered_epoch,
+                Some(&object_aad),
+            )
+            .unwrap();
+        let chunk_hash = suite.generate_hash(&chunk);
+        let mut manifest = context("fixture.space.manifest", 1, 2, "object-2");
+        ciborium::into_writer(
+            &(
+                pending.len(),
+                chunk.len(),
+                object_nonce.to_string(),
+                chunk_hash.to_string(),
+            ),
+            &mut manifest,
+        )
+        .unwrap();
+        let manifest_proof = suite
+            .sign(&successor.key(), &successor.secret(), &manifest)
+            .unwrap();
+        assert!(suite
+            .verify(&successor.key(), &manifest, &manifest_proof)
+            .unwrap());
+        assert!(!suite
+            .verify(&admin.key(), &manifest, &manifest_proof)
+            .unwrap());
+        assert_eq!(
+            suite
+                .decrypt_aead(&chunk, &object_nonce, &rotated, Some(&object_aad))
+                .unwrap(),
+            pending.as_bytes()
+        );
+        assert!(suite
+            .decrypt_aead(&chunk, &object_nonce, &epoch, Some(&object_aad))
+            .is_err());
+        let mut corrupt_chunk = chunk.clone();
+        corrupt_chunk[0] ^= 1;
+        assert_ne!(suite.generate_hash(&corrupt_chunk), chunk_hash);
+        manifest.push(0);
+        assert!(!suite
+            .verify(&successor.key(), &manifest, &manifest_proof)
+            .unwrap());
+
+        // Admit only authenticated fixture successors; competing signed evidence quarantines.
+        let genesis = suite.generate_hash(b"fixture genesis");
+        let parent: [u8; 32] = genesis.ref_value().as_ref().try_into().unwrap();
+        let first: [u8; 32] = suite
+            .generate_hash(&transfer)
+            .ref_value()
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let mut window = AuthorityWindow::new(parent, 0, 4);
+        assert_eq!(window.admit(first, parent, 1), Ok(Admission::Accepted));
+        assert!(window.admit(first, parent, 1).is_err());
+        let competing = context(
+            "fixture.space.transfer",
+            1,
+            1,
+            &format!("{}:{}:genesis", admin.key(), outsider.key()),
+        );
+        let competing_proof = suite
+            .sign(&admin.key(), &admin.secret(), &competing)
+            .unwrap();
+        assert!(suite
+            .verify(&admin.key(), &competing, &competing_proof)
+            .unwrap());
+        let competing_acceptance = context(
+            "fixture.space.accept",
+            1,
+            1,
+            &format!("{}:{}:genesis", admin.key(), outsider.key()),
+        );
+        let competing_acceptance_proof = suite
+            .sign(&outsider.key(), &outsider.secret(), &competing_acceptance)
+            .unwrap();
+        assert!(suite
+            .verify(
+                &outsider.key(),
+                &competing_acceptance,
+                &competing_acceptance_proof
+            )
+            .unwrap());
+        let second = suite
+            .generate_hash(&competing)
+            .ref_value()
+            .as_ref()
+            .try_into()
+            .unwrap();
+        assert_eq!(window.admit(second, parent, 1), Ok(Admission::Fork));
         let wrong_context = context("fixture.space.envelope", 2, 2, &binding);
         assert!(suite
             .decrypt_aead(
@@ -134,5 +265,17 @@ async fn signed_transfer_and_encrypted_epoch_candidates() {
             )
             .is_err());
     }
+    assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
+
+    assert_eq!(
+        engine.recover_pending_revision(0).await.unwrap().as_deref(),
+        Some("")
+    );
+
+    assert_eq!(
+        engine.recover_pending_revision(1).await.unwrap().as_deref(),
+        Some(pending.as_str())
+    );
+
     engine.shutdown().await;
 }
