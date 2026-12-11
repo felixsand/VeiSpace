@@ -62,37 +62,45 @@ impl Revocation<'_> {
     }
 }
 
-fn is_canonical_fixture_transcript(bytes: &[u8]) -> bool {
+fn decode_candidate(bytes: &[u8]) -> Option<Revocation<'static>> {
     if bytes.len() > 200 {
-        return false;
+        return None;
     }
-    let Ok(Value::Array(fields)) = ciborium::de::from_reader_with_recursion_limit(bytes, 2) else {
-        return false;
+    let Value::Array(fields) = ciborium::de::from_reader_with_recursion_limit(bytes, 2).ok()?
+    else {
+        return None;
     };
     let [domain, version, suite, identity, generation, sequence, predecessor, issuer, operation, device] =
         fields.as_slice()
     else {
-        return false;
+        return None;
     };
-    if domain.as_text() != Some(FIXTURE.domain)
-        || version.as_integer().and_then(|n| u64::try_from(n).ok()) != Some(FIXTURE.version)
-        || suite.as_text() != Some(FIXTURE.suite)
-        || operation.as_integer().and_then(|n| u64::try_from(n).ok()) != Some(FIXTURE.operation)
-        || [generation, sequence].iter().any(|field| {
-            field
-                .as_integer()
-                .and_then(|n| u64::try_from(n).ok())
-                .is_none()
-        })
-        || [identity, predecessor, issuer, device]
-            .iter()
-            .any(|field| field.as_bytes().is_none_or(|value| value.len() != 32))
+    let unsigned = |field: &Value| u64::try_from(field.as_integer()?).ok();
+    let identifier = |field: &Value| <[u8; 32]>::try_from(field.as_bytes()?.as_slice()).ok();
+    if domain.as_text()? != FIXTURE.domain
+        || unsigned(version)? != FIXTURE.version
+        || suite.as_text()? != FIXTURE.suite
+        || unsigned(operation)? != FIXTURE.operation
     {
-        return false;
+        return None;
     }
-    let mut canonical = Vec::new();
-    ciborium::into_writer(&Value::Array(fields), &mut canonical).is_ok() && canonical == bytes
+    let revision = Revocation {
+        identity: identifier(identity)?,
+        generation: unsigned(generation)?,
+        sequence: unsigned(sequence)?,
+        predecessor: identifier(predecessor)?,
+        issuer: identifier(issuer)?,
+        device: identifier(device)?,
+        ..FIXTURE
+    };
+    (revision.encode() == bytes).then_some(revision)
 }
+
+fn is_canonical_fixture_transcript(bytes: &[u8]) -> bool {
+    decode_candidate(bytes).is_some()
+}
+
+mod controlled;
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
 #[cfg_attr(not(target_arch = "wasm32"), test)]

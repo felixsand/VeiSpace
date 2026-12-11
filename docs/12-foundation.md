@@ -299,3 +299,16 @@ the signed fields and rejected noncanonical bytes at the fixture decoder.
 The candidate transcript and vector remain review fixtures. Production
 issuer-to-key binding, replay and fork handling, and C62 submission checks
 remain open.
+
+### Controlled C62 authorization
+
+The approved revocation policy is exercised by the native and browser
+authority fixtures. Veilid verifies the signed successor against the
+designated administrator's key in a trusted synthetic checkpoint.
+The test records submissions as a positive control before revocation.
+After a restart and authenticated revocation it gets `DeviceRevoked`,
+recovers both edits and records zero calls in both batching modes. It
+also verifies idempotent replay and that a signed sibling persists
+`AuthorityFork` across a further restart. These results qualify the
+controlled sender path. The production SDK still reports the notes
+profile as local-only.

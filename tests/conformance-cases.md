@@ -104,3 +104,11 @@ noncanonical input with a valid signature. It covers part of C01–C03.
 Linux and Chromium execute the same fixture source and check the same
 Linux-generated public verification vector. Production wire vectors and
 signed authority admission remain open.
+
+The controlled C62 scenario validates Veilid-signed revocation against the
+fixture checkpoint after reopening the note. It verifies the structured
+revocation reason, exact preservation of pending data, and zero recorded
+submissions for combined and separate batches. Replay is idempotent. A
+conflicting signed successor persists a fork and blocks both batches after
+restart. This is controlled sender coverage, with shared authority
+bootstrap and real transport qualification still open.

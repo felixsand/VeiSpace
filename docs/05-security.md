@@ -124,3 +124,29 @@ restart, then deliver a validated revocation before submission. Assert the
 specific authorization reason, both recoverable revisions and zero sender
 calls. Repeat with and without coalescing. Also verify that stale, invalid or
 forked evidence cannot grant publication permission or silently discard data.
+
+### Controlled implementation of the approved revocation policy
+
+The C62 harness starts from a trusted synthetic identity-registry checkpoint.
+For the supported successor, the signed predecessor field is the raw
+32-byte VLD0 hash of the accepted checkpoint bytes. The harness resolves
+the verification key from the checkpoint's designated administrator and
+checks the identity, generation, successor sequence and predecessor before
+accepting the evidence. It separately rejects a valid signature made by a
+different key, signed wrong-issuer and stale-sequence inputs, and a signed
+wrong predecessor.
+
+The harness persists the accepted canonical bytes and signature in one
+TableStore record. It verifies stored evidence when reading it for
+publication. An identical signed body is idempotent. A second valid,
+different successor to the same checkpoint persists fork evidence and
+blocks both branches for publication. The controlled sender is a recorder
+and produces no network traffic. It records work on the separate
+pre-revocation positive control, then records zero calls after validated
+revocation or fork, for both combined and separate edit batches.
+
+The fixture uses one successor slot, two known devices and a trusted local
+document-to-device binding. Production bootstrap, proof before trusting
+that binding, traversal across multiple accepted revisions, persistent
+recovery from authority forks and handling a failed authority commit remain
+G2 work. G3 still owns dispatch and queued-write cancellation semantics.

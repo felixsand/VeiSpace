@@ -99,3 +99,10 @@ The identity revocation transcript candidate has native exact-byte and
 Veilid signature-binding fixtures. G1 review and wire registration remain
 open. G2 still needs validated issuer-to-key binding, replay and fork
 handling, and integration into the C62 sender test.
+
+The approved revocation policy is implemented and exercised in the controlled
+C62 harness on Linux and Chromium. It accepts a signed successor only from
+the trusted fixture administrator, persists the accepted evidence, treats
+replay as idempotent and reports a fork for conflicting successors. Shared
+authority bootstrap, multi-revision reconciliation and production dispatch
+remain outside that controlled scope.
