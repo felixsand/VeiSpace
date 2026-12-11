@@ -408,3 +408,6 @@ mod identity_candidate;
 
 #[cfg(test)]
 mod space_candidate;
+
+#[cfg(test)]
+mod crypto_candidate;

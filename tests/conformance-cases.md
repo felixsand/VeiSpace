@@ -161,3 +161,13 @@ known device revocation, rekey blocking, fork blocking and no automatic admin
 successor. These are semantic fixtures, not signed-chain or durable document
 integration evidence. Pending: authenticated scoped revisions, successor proof,
 root reset, ownership transfer, actual epoch rotation and persistent outbox.
+
+### Batch 05 candidate (pending execution)
+
+`signed_transfer_and_encrypted_epoch_candidates`: verify distinct transfer and
+successor domains, wrong signer/scope/sequence rejection, AEAD roundtrip,
+wrong epoch key/context and tampered ciphertext rejection, separate ephemeral
+DH keypairs and recipient/context-bound synthetic envelope. Native and WASM.
+Still required: authenticated predecessor chain and fork integration, root recovery,
+real epoch serialization and recipient authorization, durable publication and nonce
+lifecycle, independently reviewed vectors and bounded decoding (G1/G2).

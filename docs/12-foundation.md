@@ -453,3 +453,16 @@ The pending-work assertion is a model only; existing controlled sender tests
 remain the actual durable pending-work evidence. Ownership transfer and root
 reset remain unresolved. Rust toolchain unavailable in delivery environment;
 expected native 25 and browser 16 tests, not executed here.
+
+### Batch 05 — local cryptographic composition candidate (G1/G2 open)
+
+Batch 04 user-reported qualification: 25 native and 16 browser tests passed.
+ADR-051/052 and G1/G2: test-only VLD0 transfer and successor signatures,
+context-bound AEAD, independent random epoch keys and recipient-bound DH/AEAD
+experiment with separate ephemeral keypairs and synthetic payload. No network,
+production wire format, actual epoch distribution or authority reducer integration.
+The fixture does not establish a nonce lifecycle, authenticated envelope issuer,
+root takeover, durable publication or crash recovery. Those remain review items.
+No dependencies changed. Rust toolchain unavailable in authoring environment;
+compilation, formatting, Clippy and native/browser execution pending. Expected
+26 native and 17 browser tests, not executed results.
