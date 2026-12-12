@@ -518,3 +518,13 @@ verified epoch commitment. No recipient distribution, possession proof for
 links, registry persistence, identity admin transfer, fork reconciliation,
 atomic activation or production sender is implemented. No dependencies changed.
 Cargo unavailable; native/WASM/fmt/Clippy qualification pending.
+
+### Batch 12 — policy approval and persistent registry candidate
+
+ADR-053 records five approved product policies; docs/14-security-contract-proposal.md
+proposes G1/G2/G4/G5 contracts and exit evidence. Existing test-only registry
+now persists signed operations and reconstructs from caller-trusted genesis after
+orderly reopen; rejects reordered history and substituted genesis, checks revoked
+admin and explicit blocked authority, retains pending edits. No production path,
+new dependencies, atomic activation, bounded JSON decoder or rollback protection.
+Native/WASM qualification pending; Cargo unavailable in authoring environment.

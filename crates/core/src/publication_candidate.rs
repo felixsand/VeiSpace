@@ -158,6 +158,27 @@ impl DeviceRegistry {
     }
 }
 
+type RegistryEvidence = (PublicKey, bool, Signature);
+type RegistryState = (PublicKey, Vec<RegistryEvidence>);
+const REGISTRY_SLOT: &[u8] = b"fixture-registry-history-v1";
+
+fn restore_registry(
+    suite: &dyn CryptoSystem,
+    genesis: &PublicKey,
+    state: &RegistryState,
+) -> Option<DeviceRegistry> {
+    if &state.0 != genesis || state.1.len() > 32 {
+        return None;
+    }
+    let mut registry = DeviceRegistry::new(genesis.clone());
+    for (target, revoke, proof) in &state.1 {
+        if !registry.apply(suite, target, *revoke, proof) {
+            return None;
+        }
+    }
+    Some(registry)
+}
+
 // A registry change invalidates the previously activated epoch. Revoking the
 // designated Space administrator blocks rotation; no implicit successor.
 fn registry_permits(
@@ -661,16 +682,17 @@ async fn signed_registry_revocation_gates_epoch_publication() {
     {
         config.protected_store.always_use_insecure_storage = true;
     }
-    let mut engine = Engine::open(config).await.unwrap();
+    let mut engine = Engine::open(config.clone()).await.unwrap();
     engine.create().await.unwrap();
     engine.edit("retained local edit").await.unwrap();
-    {
+    let (genesis, state, revoked_admin) = {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
         let identity = suite.generate_keypair();
         let admin = suite.generate_keypair();
         let reader = suite.generate_keypair();
         let mut registry = DeviceRegistry::new(identity.key());
+        let mut history = Vec::new();
         for device in [&admin, &reader] {
             let body = registry.body(&device.key(), false);
             let proof = suite
@@ -678,6 +700,7 @@ async fn signed_registry_revocation_gates_epoch_publication() {
                 .unwrap();
             assert!(registry.apply(&*suite, &device.key(), false, &proof));
             assert!(!registry.apply(&*suite, &device.key(), false, &proof));
+            history.push((device.key(), false, proof));
         }
         let authority = Authority::new([1; 32], admin.key(), [2; 32]);
         let old_head = registry.head.clone();
@@ -697,6 +720,7 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             .unwrap();
         assert!(registry.apply(&*suite, &reader.key(), true, &proof));
         assert!(!registry.apply(&*suite, &reader.key(), true, &proof));
+        history.push((reader.key(), true, proof));
         assert!(!registry_permits(
             &authority,
             &registry,
@@ -718,6 +742,7 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             .sign(&identity.key(), &identity.secret(), &body)
             .unwrap();
         assert!(registry.apply(&*suite, &admin.key(), true, &proof));
+        history.push((admin.key(), true, proof));
         assert!(!registry_permits(
             &authority,
             &registry,
@@ -730,7 +755,43 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             &registry.head,
             &identity.key()
         ));
+        let genesis = identity.key();
+        let state = (genesis.clone(), history);
+        (genesis, state, admin.key())
+    };
+    engine
+        .table
+        .store_json(SNAPSHOT, REGISTRY_SLOT, &state)
+        .await
+        .unwrap();
+    engine.shutdown().await;
+    let engine = Engine::open(config).await.unwrap();
+    {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let loaded: RegistryState = engine
+            .table
+            .load_json(SNAPSHOT, REGISTRY_SLOT)
+            .await
+            .unwrap()
+            .unwrap();
+        let registry = restore_registry(&*suite, &genesis, &loaded).unwrap();
+        let authority = Authority::new([1; 32], revoked_admin.clone(), [2; 32]);
+        assert!(!registry_permits(
+            &authority,
+            &registry,
+            &registry.head,
+            &revoked_admin
+        ));
+        let mut invalid = loaded.clone();
+        invalid.1.swap(0, 1);
+        assert!(restore_registry(&*suite, &genesis, &invalid).is_none());
+        assert!(restore_registry(&*suite, &revoked_admin, &loaded).is_none());
+        let mut blocked = authority;
+        blocked.blocked = true;
+        assert!(!blocked.permits(&revoked_admin));
     }
+    engine.table.delete(SNAPSHOT, REGISTRY_SLOT).await.unwrap();
     assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
     assert_eq!(
         engine.recover_pending_revision(1).await.unwrap().as_deref(),

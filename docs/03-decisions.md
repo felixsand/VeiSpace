@@ -173,3 +173,16 @@ Approved in v0.3.1. This decision refines ADR-008, 012, 038, 041, 046, 049 and 0
 4. **Pending publication.** A newer intent may replace an older one only if the retained state preserves all unsent work and enough provenance to reauthorize publication or recover blocked changes. Where this cannot be established, retain the earlier work. Before publication, validate the two-edit restart and revocation scenario C62. G2 governs authorization and provenance. G5 governs local retention and recovery.
 5. **Size accounting.** Measure live logical content using a documented profile encoding (UTF-8 bytes for the notes text), serialized snapshot size using the actual export length, and retained history using a documented Loro history measurement with units, frontier and export mode. Snapshot bytes minus logical bytes is not a history measure. Record backend quota separately. On a budget failure, return a structured limit or storage error and preserve the readable prior state and pending work. Numeric limits from the example remain provisional pending measurements on representative devices.
 6. **Dependency changes.** Review and build the complete locked dependency set. Record matched upstream components and toolchains in the implementation inventory, regenerate bindings and check the resulting diff, then run native and browser restart tests. Report exceptions per target before making a compatibility claim.
+
+### ADR-053 — Security lifecycle policy clarification (approved 2026-12-12)
+
+Refines ADR-027–031 and 052. Product owner approved: former Owner becomes
+ReadWrite after valid ownership transfer; unresolved authority conflicts
+quarantine publication while permitting local edits; recovery without archive
+or surviving replica restores identity only; browser is supported with explicit
+weaker credential storage guarantees; root compromise supports explicit root
+migration with identity continuity where verifiable. Compromised-root signatures
+alone cannot establish trustworthy continuity. No automatic fork winner, admin
+promotion, or restoration of transferred ownership. Exact migration evidence
+and conflict resolution remain G1/G2/G4 review items. Approval of these policies
+is not approval of a cryptographic construction or closure of any gate.

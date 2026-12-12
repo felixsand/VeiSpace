@@ -1,0 +1,97 @@
+# Batch 12 — Security contract for review
+
+Status: ADR-053 product policies approved; technical construction proposed.
+G1/G2/G4/G5 remain open. No production wire registration or network enablement.
+
+## G1: proposed exact transcript profile
+
+Use pinned Veilid VLD0 APIs for signing, verification, hash, DH and AEAD.
+Use BIP39 English 24 words, canonical single ASCII spaces, raw 32-byte entropy
+(not PBKDF2 wallet seed), no passphrase. HKDF-SHA256 salt ASCII
+`veispace.recovery.v1`, info ASCII `root-signing-seed`, output 32 bytes.
+Derive Ed25519 public key using pinned dalek only if reviewed; validate imported
+pair using Veilid. Independently generate device signing and DH credentials;
+transport credentials separate. Entropy failure aborts. Root never persisted.
+
+Proposed deterministic CBOR profile: RFC 8949 core deterministic encoding,
+definite lengths, shortest integers, ascending unsigned numeric map keys,
+no floats, tags, duplicate keys or unknown fields in v1 signed objects.
+Reject noncanonical input before verification, with bounded decoding.
+Common signed map: 0 version (1), 1 suite (byte string ASCII VLD0),
+2 operation (unsigned), 3 scope (32-byte string), 4 generation (u64),
+5 sequence (u64), 6 predecessor (32-byte string), 7 issuer (32-byte public
+key), 8 payload (operation-specific map). Sign canonical map bytes using
+Veilid sign; hash same bytes for revision ID. Signature outside map.
+Proposed operation numbers: 1 registry link, 2 revoke, 3 admin transfer,
+4 root reset, 5 Space admission, 6 removal, 7 role, 8 admin transfer,
+9 ownership transfer, 10 emergency takeover, 11 epoch activation,
+12 successor acceptance, 13 device possession, 14 root migration.
+Payload layouts and exact VLD0 byte/nonce/tag sizes require source review;
+these numbers are reserved proposals, not registered wire identifiers.
+User ID proposal: VLD0 hash of deterministic CBOR array ["veispace.user.v1",
+initial suite bytes, initial root public key bytes]. Keep initial ID through
+verified migration. Do not hash display strings. Separate proof operation
+and bind digest of complete proposed transition for successor acceptance.
+
+Envelope proposal: authenticated issuer signs scope, epoch, authority head,
+recipient identity and device, both DH public keys, nonce and ciphertext.
+Use Veilid generate_shared_secret with canonical domain context binding those
+identifiers and keys; AEAD associated data binds same context excluding
+ciphertext. Verify issuer and recipient eligibility before decrypting.
+Fresh random epoch key and nonce; no deterministic encryption. Review nonce
+collision budget, per-key message cap, exact payload layouts and parser limits
+before registering suite. No independent PQ suite; authenticated migration.
+
+## G2: reducer contract
+
+Trust anchor independent of mutable history. Verify scope, suite, generation,
+predecessor, sequence and issuer eligibility before mutation. Exact replay
+idempotent; missing predecessor held bounded; valid siblings quarantine both
+branches and descendants, never choose by timestamp or hash. Invalid signatures
+are not fork evidence. Persist authenticated fork evidence before publication.
+Identity link requires admin authorization and target possession; revoke only
+specified device, never re-use revoked credentials. Transfer requires current
+admin and successor proof. Root reset invalidates all prior device credentials;
+no automatic Space admin grant. Space ownership transfer requires successor
+acceptance and changes former Owner to ReadWrite. Root takeover binds current
+Owner and referenced authority; cannot reverse valid ownership transfer.
+Root migration requires independently trusted continuity evidence; if only
+compromised root can authorize, quarantine or create new identity. Exact
+recovery proof and competing reset resolution require review.
+
+Epoch rotation on admission, removal, affected revocation/reset, compromise
+or manual rotation; not routine device addition or downgrade retaining read.
+Known invalid epoch blocks new publication; local edits remain. Only designated
+active Space admin issues epoch. Bind activation to authority head, relevant
+registry heads and eligible recipient set. Revalidate before each submission;
+no deferred sensitive write without verified cancellation semantics. Retain
+provenance for pending edits; quarantine content whose authorization is defeated,
+rebuild from validated history, never silently delete local work. No global
+freshness claim. Exact Loro actor/snapshot provenance and fork recovery open.
+
+## G4/G5: recovery and activation
+
+Identity-only recovery without data source; archives remain plaintext TAR with
+warning, no root or reusable device private credentials. Browser localStorage
+is not hardware-backed protection; disclose XSS, eviction and storage loss.
+Stage generation-specific secret and public evidence, read back and validate,
+commit active pointer and matching outbox in one TableStore transaction, recover
+only committed complete generation. Preserve prior readable local work. Never
+silently fall back on missing current key. Retire orphaned material only after
+verified activation and retention checks. Local high-water mark detects some
+stale state, not whole-store rollback; fresh device reports unknown freshness.
+No cross-store atomicity claim. ACK only after verified persistence.
+
+## Exit evidence (not yet satisfied)
+
+- G1: independent review of exact payload layouts, API semantics, entropy,
+  nonce budget and bounded decoder; native/WASM known-answer and malformed vectors.
+- G2: permutation tests for siblings, reset/transfer races, revoked publishers,
+  recipient eligibility and provenance; C62 zero submissions and retained edits.
+- G4: possession/replay/expiry, stale archive, root migration and all-device loss.
+- G5: terminate at every staging/commit/retirement boundary; test native and
+  browser production backends, quotas, writer exclusion, ACK and causal pruning.
+
+Batch 12 code only extends the test registry with persisted signed history and
+orderly restart replay. It does not implement this proposed wire profile,
+atomic epoch activation, root migration, fork reconciliation or production gates.

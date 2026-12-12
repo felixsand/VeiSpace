@@ -195,3 +195,9 @@ Batch 11 candidate (pending execution): signed registry link/revoke, wrong
 signer and replay rejection, stale registry head publication denial, replacement
 key rejection of old ciphertext, revoked Space administrator denial and retained
 pending revision. Test-only; not G1/G2 exit evidence.
+
+Batch 12 candidate extension (qualification pending): persist signed registry
+history, reopen and replay against trusted genesis; reject reordered history and
+wrong genesis; revoked administrator remains blocked and pending edits recover.
+ADR-053/G2/G5. Abrupt termination, fork evidence, atomic activation and rollback
+remain unexecuted scenarios.
