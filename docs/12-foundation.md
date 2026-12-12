@@ -505,3 +505,16 @@ missing replacement secret and preserved pending edits. This is not a
 registry revocation implementation, durable high-water mark, atomic transaction,
 crash test, recipient provisioning or production publication protocol. No new
 dependencies. Cargo unavailable; native/WASM/fmt/Clippy qualification pending.
+
+### Batch 11 — signed registry eligibility candidate
+FR-06/16, ADR-009/051/052; G1/G2/G4/G5 remain open. A test-only bounded
+single-identity registry verifies signed sequential link/revoke operations,
+rejects replay and unauthorized signers, and checks Space publisher eligibility
+against an activated registry head. A registry change blocks the old head;
+revoking the Space administrator blocks publication without implicit succession.
+The fixture exercises replacement epoch rejection and retains actual pending
+revisions. The activation head is supplied by the caller: it is not a durable
+verified epoch commitment. No recipient distribution, possession proof for
+links, registry persistence, identity admin transfer, fork reconciliation,
+atomic activation or production sender is implemented. No dependencies changed.
+Cargo unavailable; native/WASM/fmt/Clippy qualification pending.

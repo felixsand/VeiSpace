@@ -190,3 +190,8 @@ replacement epoch, separate protected slots, explicit activation pointer,
 caller-supplied minimum generation, old signer rejection, wrong key rejection,
 orderly restart and missing replacement secret. Registry-backed revocation,
 rollback-resistant high-water mark and actual crash recovery remain pending.
+
+Batch 11 candidate (pending execution): signed registry link/revoke, wrong
+signer and replay rejection, stale registry head publication denial, replacement
+key rejection of old ciphertext, revoked Space administrator denial and retained
+pending revision. Test-only; not G1/G2 exit evidence.

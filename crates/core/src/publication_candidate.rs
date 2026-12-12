@@ -88,6 +88,90 @@ impl Authority {
     }
 }
 
+// Candidate identity registry for one trusted identity administrator. Each
+// operation binds its predecessor, sequence, target and identity scope.
+struct DeviceRegistry {
+    admin: PublicKey,
+    head: String,
+    sequence: u64,
+    active: Vec<PublicKey>,
+    seen: Vec<PublicKey>,
+}
+
+impl DeviceRegistry {
+    fn new(admin: PublicKey) -> Self {
+        Self {
+            head: admin.to_string(),
+            active: vec![admin.clone()],
+            seen: vec![admin.clone()],
+            admin,
+            sequence: 0,
+        }
+    }
+
+    fn body(&self, target: &PublicKey, revoke: bool) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        ciborium::into_writer(
+            &(
+                "fixture.registry.v1",
+                self.admin.to_string(),
+                &self.head,
+                self.sequence + 1,
+                target.to_string(),
+                revoke,
+            ),
+            &mut bytes,
+        )
+        .unwrap();
+        bytes
+    }
+
+    fn apply(
+        &mut self,
+        suite: &dyn CryptoSystem,
+        target: &PublicKey,
+        revoke: bool,
+        proof: &Signature,
+    ) -> bool {
+        if self.sequence >= 32 || target == &self.admin {
+            return false;
+        }
+        let body = self.body(target, revoke);
+        if !suite.verify(&self.admin, &body, proof).unwrap_or(false) {
+            return false;
+        }
+        if revoke {
+            if !self.active.contains(target) {
+                return false;
+            }
+            self.active.retain(|key| key != target);
+        } else {
+            if self.seen.contains(target) || self.seen.len() >= 32 {
+                return false;
+            }
+            self.active.push(target.clone());
+            self.seen.push(target.clone());
+        }
+        self.head = suite.generate_hash(&body).to_string();
+        self.sequence += 1;
+        true
+    }
+}
+
+// A registry change invalidates the previously activated epoch. Revoking the
+// designated Space administrator blocks rotation; no implicit successor.
+fn registry_permits(
+    authority: &Authority,
+    registry: &DeviceRegistry,
+    activated_head: &str,
+    publisher: &PublicKey,
+) -> bool {
+    registry.head == activated_head
+        && registry.active.contains(publisher)
+        && registry.active.contains(&authority.admin)
+        && authority.permits(publisher)
+}
+
 // Replay from an independently trusted genesis, never from a cached head.
 fn restore(suite: &dyn CryptoSystem, genesis: &PublicKey, state: &State) -> Option<Authority> {
     if &state.0 != genesis || state.1.len() > 32 {
@@ -551,5 +635,106 @@ async fn encrypted_outbox_restart_and_authority_gate() {
     );
     engine.table.delete(SNAPSHOT, SLOT).await.unwrap();
     engine.table.delete(SNAPSHOT, ACTIVATION).await.unwrap();
+    engine.shutdown().await;
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), tokio::test)]
+async fn signed_registry_revocation_gates_epoch_publication() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = tempfile::tempdir().unwrap();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut config = VeilidConfig::new(
+        "VeiSpaceRegistryFixture",
+        "VeiSpace",
+        "org",
+        dir.path().to_str(),
+        None,
+    );
+    #[cfg(target_arch = "wasm32")]
+    let mut config = VeilidConfig {
+        program_name: "VeiSpaceRegistryFixture".into(),
+        ..VeilidConfig::default()
+    };
+    config.namespace = "veispace_registry_fixture".into();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        config.protected_store.always_use_insecure_storage = true;
+    }
+    let mut engine = Engine::open(config).await.unwrap();
+    engine.create().await.unwrap();
+    engine.edit("retained local edit").await.unwrap();
+    {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let identity = suite.generate_keypair();
+        let admin = suite.generate_keypair();
+        let reader = suite.generate_keypair();
+        let mut registry = DeviceRegistry::new(identity.key());
+        for device in [&admin, &reader] {
+            let body = registry.body(&device.key(), false);
+            let proof = suite
+                .sign(&identity.key(), &identity.secret(), &body)
+                .unwrap();
+            assert!(registry.apply(&*suite, &device.key(), false, &proof));
+            assert!(!registry.apply(&*suite, &device.key(), false, &proof));
+        }
+        let authority = Authority::new([1; 32], admin.key(), [2; 32]);
+        let old_head = registry.head.clone();
+        let old_key = suite.random_shared_secret();
+        assert!(registry_permits(
+            &authority,
+            &registry,
+            &old_head,
+            &admin.key()
+        ));
+        let old_record = seal(&*suite, &authority, &admin, &old_key, b"local edit").unwrap();
+        let body = registry.body(&reader.key(), true);
+        let forged = suite.sign(&reader.key(), &reader.secret(), &body).unwrap();
+        assert!(!registry.apply(&*suite, &reader.key(), true, &forged));
+        let proof = suite
+            .sign(&identity.key(), &identity.secret(), &body)
+            .unwrap();
+        assert!(registry.apply(&*suite, &reader.key(), true, &proof));
+        assert!(!registry.apply(&*suite, &reader.key(), true, &proof));
+        assert!(!registry_permits(
+            &authority,
+            &registry,
+            &old_head,
+            &admin.key()
+        ));
+        let new_key = suite.random_shared_secret();
+        let new_head = registry.head.clone();
+        assert!(registry_permits(
+            &authority,
+            &registry,
+            &new_head,
+            &admin.key()
+        ));
+        assert!(!registry.active.contains(&reader.key()));
+        assert!(open(&*suite, &authority, &new_key, &old_record).is_none());
+        let body = registry.body(&admin.key(), true);
+        let proof = suite
+            .sign(&identity.key(), &identity.secret(), &body)
+            .unwrap();
+        assert!(registry.apply(&*suite, &admin.key(), true, &proof));
+        assert!(!registry_permits(
+            &authority,
+            &registry,
+            &registry.head,
+            &admin.key()
+        ));
+        assert!(!registry_permits(
+            &authority,
+            &registry,
+            &registry.head,
+            &identity.key()
+        ));
+    }
+    assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
+    assert_eq!(
+        engine.recover_pending_revision(1).await.unwrap().as_deref(),
+        Some("retained local edit")
+    );
     engine.shutdown().await;
 }
