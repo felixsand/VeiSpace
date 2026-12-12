@@ -184,3 +184,9 @@ production security or atomic cross-store claim. Expected counts unchanged.
 Batch 09 candidate (qualification pending): missing activation commitment and
 mixed authority/epoch generation reject encrypted outbox recovery; pending
 local revisions remain intact. Consistent-generation rollback is not covered.
+
+Batch 10 candidate (not executed): extend publication restart test with staged
+replacement epoch, separate protected slots, explicit activation pointer,
+caller-supplied minimum generation, old signer rejection, wrong key rejection,
+orderly restart and missing replacement secret. Registry-backed revocation,
+rollback-resistant high-water mark and actual crash recovery remain pending.

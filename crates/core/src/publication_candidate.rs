@@ -139,6 +139,53 @@ fn activation(suite: &dyn CryptoSystem, state: &State, key: &SharedSecret) -> St
     suite.generate_hash(&bytes).to_string()
 }
 
+// Two bounded generation slots. The active pointer is written last; a known
+// minimum generation is supplied by the caller, not inferred from storage.
+const ACTIVE: &[u8] = b"fixture-active-generation";
+const NEXT_STATE: &[u8] = b"fixture-authority-state-v2";
+const NEXT_RECORD: &[u8] = b"fixture-encrypted-outbox-v2";
+const NEXT_ACTIVATION: &[u8] = b"fixture-activation-v2";
+const NEXT_SECRET: &str = "fixture_epoch_v2";
+
+async fn recover_generation(engine: &Engine, genesis: &PublicKey, minimum: u8) -> Option<Vec<u8>> {
+    let generation: u8 = engine.table.load_json(SNAPSHOT, ACTIVE).await.ok()??;
+    if generation < minimum {
+        return None;
+    }
+    if generation == 1 {
+        return recover(engine, genesis).await;
+    }
+    if generation != 2 {
+        return None;
+    }
+    let state: State = engine.table.load_json(SNAPSHOT, NEXT_STATE).await.ok()??;
+    let record: Record = engine.table.load_json(SNAPSHOT, NEXT_RECORD).await.ok()??;
+    let commitment: String = engine
+        .table
+        .load_json(SNAPSHOT, NEXT_ACTIVATION)
+        .await
+        .ok()??;
+    let secret = zeroize::Zeroizing::new(
+        engine
+            .api
+            .protected_store()
+            .ok()?
+            .load_user_secret(NEXT_SECRET)
+            .ok()??,
+    );
+    if secret.len() != 32 || state.1.len() != 2 {
+        return None;
+    }
+    let key = SharedSecret::new(CRYPTO_KIND_VLD0, BareSharedSecret::new(secret.as_slice()));
+    let crypto = engine.api.crypto().ok()?;
+    let suite = crypto.get(CRYPTO_KIND_VLD0)?;
+    let authority = restore(&*suite, genesis, &state)?;
+    if commitment != activation(&*suite, &state, &key) {
+        return None;
+    }
+    open(&*suite, &authority, &key, &record)
+}
+
 // Typed local record, not a peer decoder. Signature covers all chunk bytes and nonces.
 type Chunk = (Nonce, Vec<u8>);
 type Record = (Vec<Chunk>, Signature);
@@ -267,7 +314,7 @@ async fn encrypted_outbox_restart_and_authority_gate() {
     engine.edit(&text).await.unwrap();
     let pending = engine.recover_pending_revision(1).await.unwrap().unwrap();
     assert_eq!(pending, text);
-    let (genesis, state, record, commitment, original_key) = {
+    let (genesis, state, record, commitment, original_key, next_admin) = {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
         let admin = suite.generate_keypair();
@@ -306,7 +353,7 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         let genesis = admin.key();
         let state = (genesis.clone(), vec![(next.key(), proof, acceptance)]);
         let commitment = activation(&*suite, &state, &key);
-        (genesis, state, record, commitment, key)
+        (genesis, state, record, commitment, key, next)
     };
     assert!(recover(&engine, &genesis).await.is_none());
     engine
@@ -326,7 +373,7 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         .await
         .unwrap();
     engine.shutdown().await;
-    let engine = Engine::open(config).await.unwrap();
+    let engine = Engine::open(config.clone()).await.unwrap();
     assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
     // Simulate a replacement epoch written before activation. Never open the
     // old record with a mixed generation, and never delete the pending edit.
@@ -383,6 +430,112 @@ async fn encrypted_outbox_restart_and_authority_gate() {
         .await
         .unwrap();
     assert_eq!(recover(&engine, &genesis).await.unwrap(), text.as_bytes());
+    // Stage a replacement generation without overwriting the active secret.
+    engine
+        .table
+        .store_json(SNAPSHOT, ACTIVE, &1u8)
+        .await
+        .unwrap();
+    let (new_state, new_record, new_commitment) = {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let mut authority = restore(&*suite, &genesis, &state).unwrap();
+        let successor = suite.generate_keypair();
+        let body = transfer_bytes(
+            authority.scope,
+            authority.head,
+            2,
+            &successor.key(),
+            "fixture.transfer",
+        );
+        let accept = transfer_bytes(
+            authority.scope,
+            authority.head,
+            2,
+            &successor.key(),
+            "fixture.accept",
+        );
+        let proof = suite
+            .sign(&next_admin.key(), &next_admin.secret(), &body)
+            .unwrap();
+        let acceptance = suite
+            .sign(&successor.key(), &successor.secret(), &accept)
+            .unwrap();
+        assert!(authority.transfer(&*suite, &successor.key(), &proof, &acceptance));
+        let key = suite.random_shared_secret();
+        assert!(seal(&*suite, &authority, &next_admin, &key, text.as_bytes()).is_none());
+        assert!(open(&*suite, &authority, &key, &record).is_none());
+        let new_record = seal(&*suite, &authority, &successor, &key, text.as_bytes()).unwrap();
+        assert!(open(&*suite, &authority, &original_key, &new_record).is_none());
+        let mut new_state = state.clone();
+        new_state.1.push((successor.key(), proof, acceptance));
+        let commitment = activation(&*suite, &new_state, &key);
+        engine
+            .api
+            .protected_store()
+            .unwrap()
+            .save_user_secret(NEXT_SECRET, key.ref_value().as_ref())
+            .unwrap();
+        (new_state, new_record, commitment)
+    };
+    assert_eq!(
+        recover_generation(&engine, &genesis, 1).await.unwrap(),
+        text.as_bytes()
+    );
+    // Once a newer authority is known, the old generation cannot be used.
+    assert!(recover_generation(&engine, &genesis, 2).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, NEXT_STATE, &new_state)
+        .await
+        .unwrap();
+    engine
+        .table
+        .store_json(SNAPSHOT, NEXT_RECORD, &new_record)
+        .await
+        .unwrap();
+    engine
+        .table
+        .store_json(SNAPSHOT, NEXT_ACTIVATION, &new_commitment)
+        .await
+        .unwrap();
+    assert!(recover_generation(&engine, &genesis, 2).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, ACTIVE, &2u8)
+        .await
+        .unwrap();
+    assert_eq!(
+        recover_generation(&engine, &genesis, 2).await.unwrap(),
+        text.as_bytes()
+    );
+    engine.shutdown().await;
+    let engine = Engine::open(config).await.unwrap();
+    assert_eq!(
+        recover_generation(&engine, &genesis, 2).await.unwrap(),
+        text.as_bytes()
+    );
+    engine
+        .table
+        .store_json(SNAPSHOT, ACTIVE, &1u8)
+        .await
+        .unwrap();
+    assert!(recover_generation(&engine, &genesis, 2).await.is_none());
+    engine
+        .table
+        .store_json(SNAPSHOT, ACTIVE, &2u8)
+        .await
+        .unwrap();
+    engine
+        .api
+        .protected_store()
+        .unwrap()
+        .remove_user_secret(NEXT_SECRET)
+        .unwrap();
+    assert!(recover_generation(&engine, &genesis, 2).await.is_none());
+    for slot in [ACTIVE, NEXT_STATE, NEXT_RECORD, NEXT_ACTIVATION] {
+        engine.table.delete(SNAPSHOT, slot).await.unwrap();
+    }
     engine
         .api
         .protected_store()

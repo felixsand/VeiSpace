@@ -494,3 +494,14 @@ for subsequent negative tests. This is not atomic activation, rollback
 protection, automatic rotation or registry-backed revocation. No network or
 production API changes. Cargo unavailable; native/WASM qualification pending.
 Next: generation-specific protected slots and authenticated registry evidence.
+
+### Batch 10 — staged epoch replacement candidate
+FR-06/16, ADR-051/052; G1/G2/G4/G5 open. Test-only two-generation
+storage separates protected secrets and stages signed successor history,
+replacement encrypted outbox and commitment before switching the active
+pointer. A caller-supplied minimum generation blocks stale recovery; the
+fixture verifies orderly reopen, old administrator rejection, wrong epoch,
+missing replacement secret and preserved pending edits. This is not a
+registry revocation implementation, durable high-water mark, atomic transaction,
+crash test, recipient provisioning or production publication protocol. No new
+dependencies. Cargo unavailable; native/WASM/fmt/Clippy qualification pending.
