@@ -259,9 +259,11 @@ mod tests {
         };
         let publisher = Engine::open(config("live_publisher")).await.unwrap();
         let receiver = Engine::open(config("live_receiver")).await.unwrap();
-        let result = tokio::time::timeout(Duration::from_secs(30), async {
+        let bootstrap = tokio::time::timeout(Duration::from_secs(120), async {
             publisher.attach().await.unwrap();
             receiver.attach().await.unwrap();
+            let mut last_status = None;
+            let mut next_report = tokio::time::Instant::now();
             loop {
                 let publisher_state = publisher.api.get_state().await.unwrap();
                 let receiver_state = receiver.api.get_state().await.unwrap();
@@ -270,8 +272,34 @@ mod tests {
                 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                let status = format!(
+                    "publisher: started={} state={:?} live={} reliable={} public={} | receiver: started={} state={:?} live={} reliable={} public={}",
+                    publisher_state.network.started,
+                    publisher_state.attachment.state,
+                    publisher_state.attachment.live_peer_count,
+                    publisher_state.attachment.reliable_peer_count,
+                    publisher_state.attachment.public_internet_ready,
+                    receiver_state.network.started,
+                    receiver_state.attachment.state,
+                    receiver_state.attachment.live_peer_count,
+                    receiver_state.attachment.reliable_peer_count,
+                    receiver_state.attachment.public_internet_ready,
+                );
+                let now = tokio::time::Instant::now();
+                if last_status.as_ref() != Some(&status) || now >= next_report {
+                    eprintln!("{status}");
+                    last_status = Some(status);
+                    next_report = now + Duration::from_secs(15);
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
             }
+        }).await;
+        if bootstrap.is_err() {
+            receiver.shutdown().await;
+            publisher.shutdown().await;
+            panic!("Both peers did not reach public routing readiness within 120 seconds");
+        }
+        let result = tokio::time::timeout(Duration::from_secs(30), async {
             eprintln!("Both test replicas reached public routing readiness");
             let writer = publisher.api.routing_context().unwrap();
             let reader = receiver.api.routing_context().unwrap();
@@ -311,7 +339,7 @@ mod tests {
         .await;
         receiver.shutdown().await;
         publisher.shutdown().await;
-        result.expect("Veilid bootstrap or DHT delivery did not complete in 30 seconds");
+        result.expect("DHT delivery did not complete within 30 seconds after routing readiness");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

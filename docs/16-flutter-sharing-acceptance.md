@@ -104,3 +104,11 @@ It exercises transport capability without using invitation data or note content.
 In the managed execution workspace, the live probe timed out before both
 peers reported public routing readiness. No DHT value was exchanged.
 The controlled tests passed on native Linux (29) and Chromium WASM (20).
+
+## Batch 21 live-probe diagnostics
+
+The original probe compiled on macOS and timed out before it reported both
+peers ready. The updated probe gives bootstrap 120 seconds and starts a
+separate 30-second DHT deadline after both peers become ready. It reports
+each peer's attachment state, live and reliable peer counts, and public
+routing readiness. The diagnostic lines omit addresses and node identifiers.
