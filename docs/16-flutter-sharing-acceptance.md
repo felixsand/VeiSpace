@@ -121,3 +121,14 @@ TCP endpoints accepted connections. To capture Veilid's bootstrap
 processing, run the probe with `VEISPACE_BOOTSTRAP_DEBUG=1`. The output
 can include bootstrap records and endpoint details. The diagnostic
 leaves the pinned version and bootstrap signing keys in place.
+
+## Batch 23 direct bootstrap diagnostic
+
+The macOS trace showed Veilid's internal TXT resolver timing out before
+a bootstrap peer was selected. A standalone TXT query and TCP connections
+to both advertised endpoints succeeded. The native probe now has an
+opt-in direct mode that uses those endpoints over WebSocket and retains
+Veilid's default bootstrap signing keys and signed v1 response validation.
+Run with `VEISPACE_DIRECT_BOOTSTRAP=1 VEISPACE_BOOTSTRAP_DEBUG=1`.
+This mode bypasses TXT lookup for bootstrap discovery. Hostname resolution
+and signed-response validation still apply.
