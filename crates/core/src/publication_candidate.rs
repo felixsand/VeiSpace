@@ -984,14 +984,105 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     let publisher = suite.generate_keypair();
     let recipient = suite.generate_keypair();
     let mut registry = DeviceRegistry::new(identity.key());
-    for device in [&publisher, &recipient] {
-        let body = registry.body(&device.key(), false);
-        let proof = suite
-            .sign(&identity.key(), &identity.secret(), &body)
-            .unwrap();
-        assert!(registry.apply(&*suite, &device.key(), false, &proof));
-    }
+    let owner_link = suite
+        .sign(
+            &identity.key(),
+            &identity.secret(),
+            &registry.body(&publisher.key(), false),
+        )
+        .unwrap();
+    assert!(registry.apply(&*suite, &publisher.key(), false, &owner_link));
     let authority = Authority::new([1; 32], publisher.key(), [2; 32]);
+    let sender_dh = suite.generate_keypair();
+    let receiver_dh = suite.generate_keypair();
+    let mut offer = Vec::new();
+    let expiry = 120u64;
+    ciborium::into_writer(
+        &(
+            "fixture.invitation.offer",
+            suite.random_nonce(),
+            authority.scope,
+            authority.head,
+            publisher.key(),
+            recipient.key(),
+            sender_dh.key(),
+            receiver_dh.key(),
+            "reader",
+            expiry,
+        ),
+        &mut offer,
+    )
+    .unwrap();
+    let offer_proof = suite
+        .sign(&publisher.key(), &publisher.secret(), &offer)
+        .unwrap();
+    assert!(suite
+        .verify(&authority.admin, &offer, &offer_proof)
+        .unwrap());
+
+    // The fixture uses independent DH keys and an injected clock.
+    let mut challenge_context = b"fixture.invitation.possession".to_vec();
+    challenge_context.extend_from_slice(suite.generate_hash(&offer).ref_value().as_ref());
+    let challenge = zeroize::Zeroizing::new(suite.random_bytes(32));
+    let sender_secret = suite
+        .generate_shared_secret(&receiver_dh.key(), &sender_dh.secret(), &challenge_context)
+        .unwrap();
+    let receiver_secret = suite
+        .generate_shared_secret(&sender_dh.key(), &receiver_dh.secret(), &challenge_context)
+        .unwrap();
+    let nonce = suite.random_nonce();
+    let encrypted = suite
+        .encrypt_aead(&challenge, &nonce, &sender_secret, Some(&challenge_context))
+        .unwrap();
+    let returned = zeroize::Zeroizing::new(
+        suite
+            .decrypt_aead(
+                &encrypted,
+                &nonce,
+                &receiver_secret,
+                Some(&challenge_context),
+            )
+            .unwrap(),
+    );
+    let acceptance = |answer: &[u8]| {
+        let mut bytes = Vec::new();
+        ciborium::into_writer(
+            &(
+                "fixture.invitation.acceptance",
+                &offer,
+                suite.generate_hash(answer).to_string(),
+            ),
+            &mut bytes,
+        )
+        .unwrap();
+        bytes
+    };
+    let proof = suite
+        .sign(
+            &recipient.key(),
+            &recipient.secret(),
+            &acceptance(&returned),
+        )
+        .unwrap();
+    let expected = acceptance(&challenge);
+    let valid = |time| time < expiry && suite.verify(&recipient.key(), &expected, &proof).unwrap();
+    assert!(!valid(expiry));
+    assert!(valid(expiry - 1));
+    assert!(!suite.verify(&publisher.key(), &expected, &proof).unwrap());
+    assert!(!suite
+        .verify(&recipient.key(), &acceptance(b"wrong challenge"), &proof)
+        .unwrap());
+
+    // A replay of this link cannot create another registry revision.
+    let recipient_link = suite
+        .sign(
+            &identity.key(),
+            &identity.secret(),
+            &registry.body(&recipient.key(), false),
+        )
+        .unwrap();
+    assert!(registry.apply(&*suite, &recipient.key(), false, &recipient_link));
+    assert!(!registry.apply(&*suite, &recipient.key(), false, &recipient_link));
     let key = suite.random_shared_secret();
     let activation =
         RegistryActivation::issue(&*suite, &authority, &registry, &publisher, &key).unwrap();
@@ -1009,9 +1100,6 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     assert!(receiver.read().await.unwrap().is_none());
     let receiver_crypto = receiver.api.crypto().unwrap();
     let receiver_suite = receiver_crypto.get(CRYPTO_KIND_VLD0).unwrap();
-    // Trusted device-to-DH associations are supplied by the fixture.
-    let sender_dh = suite.generate_keypair();
-    let receiver_dh = receiver_suite.generate_keypair();
     let mut context = Vec::new();
     ciborium::into_writer(
         &(

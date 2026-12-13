@@ -71,3 +71,16 @@ The fixture supplies trusted credential associations and retains credentials
 in memory across reopen. Production invitations must establish those
 associations through verified possession and membership evidence. Live
 Veilid delivery and the Flutter sharing flow remain open.
+
+## Batch 19 invitation proof fixture
+
+The controlled exchange now checks a signed, targeted offer and an acceptance
+that proves knowledge of a challenge encrypted for the recipient's DH key.
+The fixture uses an injected time to test expiry and checks the wrong signer,
+wrong challenge and duplicate registry link. Successful admission precedes
+epoch activation and note delivery in the fixture.
+
+The fixture uses one identity registry and holds the invitation in memory.
+Two independently enrolled identities, durable invite consumption, discovery
+and network delivery still need implementation. Live sharing also depends on
+review of the registered invitation and envelope transcripts.
