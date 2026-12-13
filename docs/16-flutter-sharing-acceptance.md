@@ -59,19 +59,15 @@ screens still require implementation and qualification.
 
 ## Batch 16 recipient delivery and acknowledgement
 
-The two-replica fixture now wraps the epoch key for the receiver's distinct
-DH credential. The signed envelope binds both device and DH keys, the Space
-authority and the activation proof. The receiver opens the note using the
-unwrapped key. A different DH secret fails to open the envelope.
+The exchange fixture wraps the epoch key for the receiver's distinct DH
+credential. The signed envelope binds both device and DH keys, the Space
+authority and the activation proof. A different DH secret fails to decrypt it.
 
-The receiver commits the note, delivery identifier and snapshot digest in
-one transaction. After reopening it reads the receipt and snapshot, checks
-the digest and signs an acknowledgement. The sender verifies the expected
-recipient, activation, delivery and snapshot. An unrelated signer or changed
-delivery identifier fails verification.
+After reopening, the receiver checks the stored snapshot against its receipt
+and signs an acknowledgement. The sender checks the recipient signature
+against the expected activation, delivery and snapshot.
 
-The fixture supplies trusted device-to-DH associations and retains credentials
-in memory across engine reopen. The invitation flow must establish these
-associations through verified possession and membership evidence. Live DHT
-delivery, persistent credential recovery, and a user-facing Flutter invitation
-remain open.
+The fixture supplies trusted credential associations and retains credentials
+in memory across reopen. Production invitations must establish those
+associations through verified possession and membership evidence. Live
+Veilid delivery and the Flutter sharing flow remain open.

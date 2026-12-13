@@ -981,7 +981,7 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     assert!(receiver.read().await.unwrap().is_none());
     let receiver_crypto = receiver.api.crypto().unwrap();
     let receiver_suite = receiver_crypto.get(CRYPTO_KIND_VLD0).unwrap();
-    // The test supplies trusted device/DH key associations out of band.
+    // Trusted device-to-DH associations are supplied by the fixture.
     let sender_dh = suite.generate_keypair();
     let receiver_dh = receiver_suite.generate_keypair();
     let mut context = Vec::new();
@@ -999,20 +999,20 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
         &mut context,
     )
     .unwrap();
-    let wrap_key = suite
+    let wrapping = suite
         .generate_shared_secret(&receiver_dh.key(), &sender_dh.secret(), &context)
         .unwrap();
     let nonce = suite.random_nonce();
     let wrapped = suite
-        .encrypt_aead(key.ref_value().as_ref(), &nonce, &wrap_key, Some(&context))
+        .encrypt_aead(key.ref_value().as_ref(), &nonce, &wrapping, Some(&context))
         .unwrap();
     let mut envelope = Vec::new();
     ciborium::into_writer(&(&context, &nonce, &wrapped), &mut envelope).unwrap();
-    let signature = suite
+    let proof = suite
         .sign(&publisher.key(), &publisher.secret(), &envelope)
         .unwrap();
     assert!(receiver_suite
-        .verify(&authority.admin, &envelope, &signature)
+        .verify(&authority.admin, &envelope, &proof)
         .unwrap());
     let wrong = receiver_suite
         .generate_shared_secret(
@@ -1024,12 +1024,12 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     assert!(receiver_suite
         .decrypt_aead(&wrapped, &nonce, &wrong, Some(&context))
         .is_err());
-    let unwrap_key = receiver_suite
+    let unwrapping = receiver_suite
         .generate_shared_secret(&sender_dh.key(), &receiver_dh.secret(), &context)
         .unwrap();
     let raw = zeroize::Zeroizing::new(
         receiver_suite
-            .decrypt_aead(&wrapped, &nonce, &unwrap_key, Some(&context))
+            .decrypt_aead(&wrapped, &nonce, &unwrapping, Some(&context))
             .unwrap(),
     );
     assert_eq!(raw.len(), 32);
@@ -1054,13 +1054,9 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     let digest = receiver_suite.generate_hash(&imported).to_string();
     let tx = receiver.table.transact();
     tx.store(SNAPSHOT, NOTE, &imported).await.unwrap();
-    tx.store_json(
-        SNAPSHOT,
-        b"exchange-receipt",
-        &(delivery_id.clone(), &digest),
-    )
-    .await
-    .unwrap();
+    tx.store_json(SNAPSHOT, b"exchange-receipt", &(&delivery_id, &digest))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     drop(receiver_suite);
     drop(receiver_crypto);

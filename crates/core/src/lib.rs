@@ -297,6 +297,32 @@ mod tests {
                 .await
                 .unwrap()
         );
+        // A local DHT write is not evidence that a different replica received it.
+        let routing = engine.api.routing_context().unwrap();
+        let record = routing
+            .create_dht_record(CRYPTO_KIND_VLD0, DHTSchema::dflt(1).unwrap(), None)
+            .await
+            .unwrap();
+        let record_key = record.key();
+        let payload = vec![0x42; 256];
+        assert!(routing
+            .set_dht_value(record_key.clone(), 0, payload.clone(), None)
+            .await
+            .unwrap()
+            .is_none());
+        let local = routing
+            .get_dht_value(record_key.clone(), 0, false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(local.data(), payload);
+        let report = routing
+            .inspect_dht_record(record_key.clone(), None, veilid_core::DHTReportScope::Local)
+            .await
+            .unwrap();
+        assert!(report.offline_subkeys().data().contains(0));
+        routing.close_dht_record(record_key).await.unwrap();
+        drop(routing);
         engine.attach().await.unwrap();
         engine.detach().await.unwrap();
         engine.shutdown().await;

@@ -587,11 +587,16 @@ Chromium reported 20 passing WASM tests. The browser runner now parses the
 positive pass count so that counts ending in zero are accepted. Rust formatting
 and workspace Clippy with warnings denied passed.
 
-### Batch 16 — recipient-specific key and signed receipt
+### Batch 17 — local DHT delivery semantics
 
-P3/P4/P5, FR-12/15/16, ADR-051/052, G1/G2/G4/G5. Extended the Batch 15
-exchange fixture with a signed recipient envelope and post-reopen signed
-receipt. Rust 1.94.0 formatting and workspace Clippy with warnings denied
-passed. The locked workspace suite passed 29 core tests on Linux and
-the browser runner passed 20 WASM tests in Chromium. Scope and outstanding
-mobile/Web integration work are in the Flutter sharing acceptance matrix.
+The Veilid 0.5.7 capability test now creates a single-subkey record,
+writes a synthetic value with connectivity disabled, reads the local
+value back and inspects the record. The write returns success and the
+inspection still lists subkey zero as queued offline. A Flutter delivery
+indicator must wait for the intended receiver's authenticated persistence
+receipt. This capability probe uses an isolated native store.
+
+The live sharing path depends on the G1 review of the signed wire format
+and key envelopes. G3 requires independent network replicas to demonstrate
+record discovery and delivery, and the mobile acceptance matrix requires
+Android and iOS builds.
