@@ -248,6 +248,23 @@ mod tests {
         use std::time::Duration;
         use veilid_core::{DHTReportScope, DHTSchema};
 
+        if std::env::var_os("VEISPACE_BOOTSTRAP_DEBUG").is_some() {
+            use veilid_core::tracing_subscriber::{
+                fmt, layer::SubscriberExt, util::SubscriberInitExt, Layer,
+            };
+            let logs = fmt::layer().with_ansi(false).with_filter(
+                veilid_core::tracing_subscriber::filter::filter_fn(|metadata| {
+                    metadata
+                        .module_path()
+                        .is_some_and(|path| path.contains("bootstrap"))
+                }),
+            );
+            veilid_core::tracing_subscriber::registry()
+                .with(logs)
+                .try_init()
+                .expect("install bootstrap diagnostic logger");
+        }
+
         let root = tempfile::tempdir().unwrap();
         let config = |namespace: &str| {
             let path = root.path().join(namespace);

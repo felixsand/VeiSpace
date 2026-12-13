@@ -112,3 +112,12 @@ peers ready. The updated probe gives bootstrap 120 seconds and starts a
 separate 30-second DHT deadline after both peers become ready. It reports
 each peer's attachment state, live and reliable peer counts, and public
 routing readiness. The diagnostic lines omit addresses and node identifiers.
+
+## Batch 22 bootstrap logging
+
+On macOS, both engines started and stayed in Attaching with zero live
+peers. The bootstrap TXT query returned records and both advertised
+TCP endpoints accepted connections. To capture Veilid's bootstrap
+processing, run the probe with `VEISPACE_BOOTSTRAP_DEBUG=1`. The output
+can include bootstrap records and endpoint details. The diagnostic
+leaves the pinned version and bootstrap signing keys in place.
