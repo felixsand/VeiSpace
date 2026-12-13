@@ -132,3 +132,12 @@ Veilid's default bootstrap signing keys and signed v1 response validation.
 Run with `VEISPACE_DIRECT_BOOTSTRAP=1 VEISPACE_BOOTSTRAP_DEBUG=1`.
 This mode bypasses TXT lookup for bootstrap discovery. Hostname resolution
 and signed-response validation still apply.
+
+## Batch 24 direct native TCP bootstrap probe
+
+On macOS, the direct WebSocket probe resolved both advertised endpoints,
+then Veilid reported connection failure before discovering peers. The
+probe now accepts `VEISPACE_DIRECT_BOOTSTRAP=tcp` to try the advertised
+native Veilid TCP transport with the same signed v1 bootstrap validation.
+Use `ws` for the previous WebSocket probe, or leave the variable unset
+for normal TXT bootstrap.

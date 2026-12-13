@@ -265,20 +265,29 @@ mod tests {
                 .expect("install bootstrap diagnostic logger");
         }
 
-        let direct_bootstrap = std::env::var_os("VEISPACE_DIRECT_BOOTSTRAP").is_some();
+        let direct_bootstrap = std::env::var("VEISPACE_DIRECT_BOOTSTRAP").ok();
+        let endpoints = match direct_bootstrap.as_deref() {
+            None => None,
+            Some("tcp") => Some([
+                "tcp://bootstrap-1.veilid.net:5150",
+                "tcp://bootstrap-2.veilid.net:5150",
+            ]),
+            Some("1" | "ws") => Some([
+                "ws://bootstrap-1.veilid.net:5150/ws",
+                "ws://bootstrap-2.veilid.net:5150/ws",
+            ]),
+            Some(_) => panic!("VEISPACE_DIRECT_BOOTSTRAP must be tcp or ws"),
+        };
         let root = tempfile::tempdir().unwrap();
         let config = |namespace: &str| {
             let path = root.path().join(namespace);
             let mut config =
                 VeilidConfig::new("VeiSpaceLiveProbe", "VeiSpace", "org", path.to_str(), None);
             config.namespace = namespace.into();
-            if direct_bootstrap {
-                // Use the WebSocket endpoints advertised in the bootstrap
-                // records. Keep default signing keys and v1 validation.
-                config.network.routing_table.bootstrap = vec![
-                    "ws://bootstrap-1.veilid.net:5150/ws".into(),
-                    "ws://bootstrap-2.veilid.net:5150/ws".into(),
-                ];
+            if let Some(endpoints) = endpoints {
+                // Both transports retain the default signing keys.
+                config.network.routing_table.bootstrap =
+                    endpoints.into_iter().map(str::to_owned).collect();
             }
             config.protected_store.always_use_insecure_storage = true;
             config
