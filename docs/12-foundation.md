@@ -528,3 +528,70 @@ orderly reopen; rejects reordered history and substituted genesis, checks revoke
 admin and explicit blocked authority, retains pending edits. No production path,
 new dependencies, atomic activation, bounded JSON decoder or rollback protection.
 Native/WASM qualification pending; Cargo unavailable in authoring environment.
+
+### Batch 13 — local Notes manual-testing build
+
+P2.1–P2.2/P3.3, FR-09/13/23, ADR-051/052/053, C60/C62/C63, G0/G2/G5.
+The Flutter example can retry opening after the writer is released, without a
+page reload. On Linux, an orderly shutdown explicitly unlocks the file before
+closing it, including when a concurrently spawned child briefly inherits its
+file description. The controlled epoch fixture verifies a staged key before it
+commits the public activation and outbox together. It checks rollback, orderly
+reopen and missing-key behavior while preserving pending local work. No
+dependency versions, public API signatures or persisted Notes formats changed.
+
+| Check | Executed evidence |
+| --- | --- |
+| Native Rust | `ci/test-native-stability.sh` on x86_64 Linux with Rust 1.94.0. All 28 core tests passed in each of 10 four-thread workspace runs after the writer fix. The pre-fix run recorded one intermittent `Busy` on reopen. |
+| Rust formatting and lint | `cargo fmt --all -- --check` and `cargo clippy --locked --workspace --all-targets -- -D warnings` passed. |
+| WASM engine | Locked builds for `veispace_wasm` and `veispace_flutter` passed. `ci/test-authority-browser.sh` passed all 19 tests with Chrome headless shell 151.0.7922.34. |
+| Flutter / Dart | Flutter 3.35.7 and Dart 3.9.2. Dart analysis passed and the generated native bridge returned the core version. The Flutter Web build and `ci/browser_smoke.py` passed, including writer retry and injected IndexedDB request/quota failures. |
+| Packaged Web build | Served the extracted ZIP with its included launcher. Offline multiline Unicode save, oversized-draft rejection and saved-revision restore passed in Chrome headless shell. |
+
+Linux desktop UI, the native production keyring, mobile targets, Safari,
+Firefox, and Swift/Kotlin runtime bindings were outside this qualification.
+The [manual testing guide](15-manual-testing.md) scopes this handoff to local
+Notes in Chromium. G0/G1/G2/G4/G5 remain open for their outstanding evidence.
+The next security fixture should bind the activated epoch to verified registry
+heads and recipients. Shared testing also depends on the reviewed protocol,
+discovery and replication gates.
+
+### Batch 14 — registry-bound activation fixture and Flutter acceptance
+
+P3.3/P5.1, FR-06/14/16/17, ADR-051/052/053, G1/G2/G5. The fixture derives
+the eligible device list from signed registry replay and tests scoped
+activation evidence against that list. Tests reject a changed roster, a
+rebound old signature, the wrong key or Space, and a revoked or unauthorized
+administrator. After reopen, the latest verified registry still blocks
+activation while pending Notes edits remain recoverable. The security
+proposal documents the fixture's boundaries. The Flutter acceptance matrix
+defines mobile and Web sign-off for the full sharing app.
+
+On x86_64 Linux with Rust 1.94.0, formatting and workspace Clippy passed,
+and `cargo test --locked --workspace -- --test-threads=4` passed 28 core
+tests. `ci/test-authority-browser.sh` passed 19 tests in Chrome headless
+shell 151.0.7922.34. This increment changes test code and documentation.
+Browser and mobile app releases, production key storage, and live exchange
+were outside this run. The next controlled vertical slice needs a Space roster
+derived from grants and verified registry heads, recipient-bound envelopes,
+and a verified persist-before-ACK exchange between independent replicas.
+
+### Batch 15 — first encrypted snapshot delivery
+
+P3/P4 candidate, ADR-051/052/053, G1/G2/G3/G5. The controlled exchange
+covers one sender restart, delivery into an empty receiver, transactional
+snapshot and receipt persistence, receiver restart and zero dispatch after
+learned publisher revocation. See the Flutter sharing acceptance matrix for
+scope and remaining work. Native workspace tests passed with 29 core tests.
+Chromium reported 20 passing WASM tests. The browser runner now parses the
+positive pass count so that counts ending in zero are accepted. Rust formatting
+and workspace Clippy with warnings denied passed.
+
+### Batch 16 — recipient-specific key and signed receipt
+
+P3/P4/P5, FR-12/15/16, ADR-051/052, G1/G2/G4/G5. Extended the Batch 15
+exchange fixture with a signed recipient envelope and post-reopen signed
+receipt. Rust 1.94.0 formatting and workspace Clippy with warnings denied
+passed. The locked workspace suite passed 29 core tests on Linux and
+the browser runner passed 20 WASM tests in Chromium. Scope and outstanding
+mobile/Web integration work are in the Flutter sharing acceptance matrix.

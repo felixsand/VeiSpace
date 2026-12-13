@@ -26,9 +26,13 @@ def check_editor(page, phase):
         page.get_by_role("button", name="Save", exact=True).click()
         expect(page.get_by_text("Saved locally", exact=True)).to_be_visible()
     else:
-        expect(page.get_by_text("Document restored", exact=True)).to_be_visible()
-        textbox.click()
-        expect(page.locator(":focus")).to_have_value("Saved through Flutter")
+        check_restored_note(page)
+
+
+def check_restored_note(page):
+    expect(page.get_by_text("Document restored", exact=True)).to_be_visible()
+    page.get_by_role("textbox").click()
+    expect(page.locator(":focus")).to_have_value("Saved through Flutter")
 
 
 def check_rejected_save(page, quota):
@@ -98,8 +102,8 @@ def check_restart(chromium, root, entry):
                                 contender.locator("flt-semantics-placeholder").dispatch_event("click")
                                 expect(contender.get_by_text("This note is open in another session.", exact=False)).to_be_visible()
                                 page.close()
-                                contender.reload()
-                                check_editor(contender, "read")
+                                contender.get_by_role("button", name="Try again").click()
+                                check_restored_note(contender)
                                 check_rejected_save(contender, quota=True)
                         print(f"{root} {phase} passed", flush=True)
                     finally:

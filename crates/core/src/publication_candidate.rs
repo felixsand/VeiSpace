@@ -179,18 +179,89 @@ fn restore_registry(
     Some(registry)
 }
 
-// A registry change invalidates the previously activated epoch. Revoking the
-// designated Space administrator blocks rotation; no implicit successor.
-fn registry_permits(
+// A single-identity activation fixture. Registry replay defines the recipient
+// order and membership. A multi-identity Space will also need Space grants.
+#[derive(Clone)]
+struct RegistryActivation {
+    registry_head: String,
+    recipients: Vec<PublicKey>,
+    proof: Signature,
+}
+
+type RegistryActivationEvidence = (String, Vec<PublicKey>, Signature);
+const REGISTRY_ACTIVATION: &[u8] = b"fixture-registry-activation-v1";
+
+fn registry_activation_bytes(
     authority: &Authority,
-    registry: &DeviceRegistry,
-    activated_head: &str,
-    publisher: &PublicKey,
-) -> bool {
-    registry.head == activated_head
-        && registry.active.contains(publisher)
-        && registry.active.contains(&authority.admin)
-        && authority.permits(publisher)
+    registry_head: &str,
+    recipients: &[PublicKey],
+    key_digest: &str,
+) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    ciborium::into_writer(
+        &(
+            "fixture.registry-activation.v1",
+            authority.scope,
+            authority.head,
+            authority.admin.to_string(),
+            registry_head,
+            recipients,
+            key_digest,
+        ),
+        &mut bytes,
+    )
+    .unwrap();
+    bytes
+}
+
+impl RegistryActivation {
+    fn issue(
+        suite: &dyn CryptoSystem,
+        authority: &Authority,
+        registry: &DeviceRegistry,
+        publisher: &KeyPair,
+        key: &SharedSecret,
+    ) -> Option<Self> {
+        if !authority.permits(&publisher.key()) || !registry.active.contains(&publisher.key()) {
+            return None;
+        }
+        let key_digest = suite.generate_hash(key.ref_value().as_ref()).to_string();
+        let body =
+            registry_activation_bytes(authority, &registry.head, &registry.active, &key_digest);
+        let proof = suite
+            .sign(&publisher.key(), &publisher.secret(), &body)
+            .ok()?;
+        Some(Self {
+            registry_head: registry.head.clone(),
+            recipients: registry.active.clone(),
+            proof,
+        })
+    }
+
+    fn permits(
+        &self,
+        suite: &dyn CryptoSystem,
+        authority: &Authority,
+        registry: &DeviceRegistry,
+        publisher: &PublicKey,
+        key: &SharedSecret,
+    ) -> bool {
+        if !authority.permits(publisher)
+            || !registry.active.contains(publisher)
+            || self.registry_head != registry.head
+            || self.recipients != registry.active
+        {
+            return false;
+        }
+        let key_digest = suite.generate_hash(key.ref_value().as_ref()).to_string();
+        let body = registry_activation_bytes(
+            authority,
+            &self.registry_head,
+            &self.recipients,
+            &key_digest,
+        );
+        suite.verify(publisher, &body, &self.proof).unwrap_or(false)
+    }
 }
 
 // Replay from an independently trusted genesis, never from a cached head.
@@ -589,27 +660,50 @@ async fn encrypted_outbox_restart_and_authority_gate() {
     );
     // Once a newer authority is known, the old generation cannot be used.
     assert!(recover_generation(&engine, &genesis, 2).await.is_none());
-    engine
-        .table
-        .store_json(SNAPSHOT, NEXT_STATE, &new_state)
-        .await
-        .unwrap();
-    engine
-        .table
-        .store_json(SNAPSHOT, NEXT_RECORD, &new_record)
-        .await
-        .unwrap();
-    engine
-        .table
-        .store_json(SNAPSHOT, NEXT_ACTIVATION, &new_commitment)
-        .await
-        .unwrap();
+    // Stage the public evidence and active pointer in one TableStore transaction.
+    // The generation-specific secret is separate and must read back before commit.
+    let protected = engine.api.protected_store().unwrap();
+    let secret = zeroize::Zeroizing::new(protected.load_user_secret(NEXT_SECRET).unwrap().unwrap());
+    assert_eq!(secret.len(), 32);
+    {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        let key = SharedSecret::new(CRYPTO_KIND_VLD0, BareSharedSecret::new(secret.as_slice()));
+        let authority = restore(&*suite, &genesis, &new_state).unwrap();
+        assert_eq!(new_commitment, activation(&*suite, &new_state, &key));
+        assert_eq!(
+            open(&*suite, &authority, &key, &new_record).unwrap(),
+            text.as_bytes()
+        );
+    }
+    let stage = || async {
+        let tx = engine.table.transact();
+        tx.store_json(SNAPSHOT, NEXT_STATE, &new_state)
+            .await
+            .unwrap();
+        tx.store_json(SNAPSHOT, NEXT_RECORD, &new_record)
+            .await
+            .unwrap();
+        tx.store_json(SNAPSHOT, NEXT_ACTIVATION, &new_commitment)
+            .await
+            .unwrap();
+        tx.store_json(SNAPSHOT, ACTIVE, &2u8).await.unwrap();
+        tx
+    };
+    stage().await.rollback();
+    assert_eq!(
+        recover_generation(&engine, &genesis, 1).await.unwrap(),
+        text.as_bytes()
+    );
     assert!(recover_generation(&engine, &genesis, 2).await.is_none());
-    engine
+    assert!(engine
         .table
-        .store_json(SNAPSHOT, ACTIVE, &2u8)
+        .load(SNAPSHOT, NEXT_RECORD)
         .await
-        .unwrap();
+        .unwrap()
+        .is_none());
+    stage().await.commit().await.unwrap();
+    drop(protected);
     assert_eq!(
         recover_generation(&engine, &genesis, 2).await.unwrap(),
         text.as_bytes()
@@ -685,7 +779,7 @@ async fn signed_registry_revocation_gates_epoch_publication() {
     let mut engine = Engine::open(config.clone()).await.unwrap();
     engine.create().await.unwrap();
     engine.edit("retained local edit").await.unwrap();
-    let (genesis, state, revoked_admin) = {
+    let (genesis, state, revoked_admin, activation, epoch_key) = {
         let crypto = engine.api.crypto().unwrap();
         let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
         let identity = suite.generate_keypair();
@@ -703,14 +797,10 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             history.push((device.key(), false, proof));
         }
         let authority = Authority::new([1; 32], admin.key(), [2; 32]);
-        let old_head = registry.head.clone();
         let old_key = suite.random_shared_secret();
-        assert!(registry_permits(
-            &authority,
-            &registry,
-            &old_head,
-            &admin.key()
-        ));
+        let old_activation =
+            RegistryActivation::issue(&*suite, &authority, &registry, &admin, &old_key).unwrap();
+        assert!(old_activation.permits(&*suite, &authority, &registry, &admin.key(), &old_key));
         let old_record = seal(&*suite, &authority, &admin, &old_key, b"local edit").unwrap();
         let body = registry.body(&reader.key(), true);
         let forged = suite.sign(&reader.key(), &reader.secret(), &body).unwrap();
@@ -721,21 +811,23 @@ async fn signed_registry_revocation_gates_epoch_publication() {
         assert!(registry.apply(&*suite, &reader.key(), true, &proof));
         assert!(!registry.apply(&*suite, &reader.key(), true, &proof));
         history.push((reader.key(), true, proof));
-        assert!(!registry_permits(
-            &authority,
-            &registry,
-            &old_head,
-            &admin.key()
-        ));
+        assert!(!old_activation.permits(&*suite, &authority, &registry, &admin.key(), &old_key));
         let new_key = suite.random_shared_secret();
-        let new_head = registry.head.clone();
-        assert!(registry_permits(
-            &authority,
-            &registry,
-            &new_head,
-            &admin.key()
-        ));
-        assert!(!registry.active.contains(&reader.key()));
+        let activation =
+            RegistryActivation::issue(&*suite, &authority, &registry, &admin, &new_key).unwrap();
+        assert!(activation.permits(&*suite, &authority, &registry, &admin.key(), &new_key));
+        assert!(!activation.recipients.contains(&reader.key()));
+        assert!(!activation.permits(&*suite, &authority, &registry, &admin.key(), &old_key));
+        assert!(!activation.permits(&*suite, &authority, &registry, &identity.key(), &new_key));
+        let other_space = Authority::new([3; 32], admin.key(), [2; 32]);
+        assert!(!activation.permits(&*suite, &other_space, &registry, &admin.key(), &new_key));
+        let mut tampered = activation.clone();
+        tampered.recipients.push(reader.key());
+        assert!(!tampered.permits(&*suite, &authority, &registry, &admin.key(), &new_key));
+        let mut forged = old_activation.clone();
+        forged.registry_head = activation.registry_head.clone();
+        forged.recipients = activation.recipients.clone();
+        assert!(!forged.permits(&*suite, &authority, &registry, &admin.key(), &new_key));
         assert!(open(&*suite, &authority, &new_key, &old_record).is_none());
         let body = registry.body(&admin.key(), true);
         let proof = suite
@@ -743,25 +835,34 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             .unwrap();
         assert!(registry.apply(&*suite, &admin.key(), true, &proof));
         history.push((admin.key(), true, proof));
-        assert!(!registry_permits(
-            &authority,
-            &registry,
-            &registry.head,
-            &admin.key()
-        ));
-        assert!(!registry_permits(
-            &authority,
-            &registry,
-            &registry.head,
-            &identity.key()
-        ));
+        assert!(!activation.permits(&*suite, &authority, &registry, &admin.key(), &new_key));
+        assert!(
+            RegistryActivation::issue(&*suite, &authority, &registry, &admin, &new_key).is_none()
+        );
+        assert!(
+            RegistryActivation::issue(&*suite, &authority, &registry, &identity, &new_key)
+                .is_none()
+        );
         let genesis = identity.key();
         let state = (genesis.clone(), history);
-        (genesis, state, admin.key())
+        (genesis, state, admin.key(), activation, new_key)
     };
     engine
         .table
         .store_json(SNAPSHOT, REGISTRY_SLOT, &state)
+        .await
+        .unwrap();
+    engine
+        .table
+        .store_json(
+            SNAPSHOT,
+            REGISTRY_ACTIVATION,
+            &(
+                activation.registry_head,
+                activation.recipients,
+                activation.proof,
+            ),
+        )
         .await
         .unwrap();
     engine.shutdown().await;
@@ -777,20 +878,35 @@ async fn signed_registry_revocation_gates_epoch_publication() {
             .unwrap();
         let registry = restore_registry(&*suite, &genesis, &loaded).unwrap();
         let authority = Authority::new([1; 32], revoked_admin.clone(), [2; 32]);
-        assert!(!registry_permits(
-            &authority,
-            &registry,
-            &registry.head,
-            &revoked_admin
-        ));
+        let (registry_head, recipients, proof): RegistryActivationEvidence = engine
+            .table
+            .load_json(SNAPSHOT, REGISTRY_ACTIVATION)
+            .await
+            .unwrap()
+            .unwrap();
+        let recovered = RegistryActivation {
+            registry_head,
+            recipients,
+            proof,
+        };
+        assert!(!recovered.permits(&*suite, &authority, &registry, &revoked_admin, &epoch_key));
+        let mut prior = loaded.clone();
+        let _revocation = prior.1.pop().unwrap();
+        let prior = restore_registry(&*suite, &genesis, &prior).unwrap();
+        assert!(recovered.permits(&*suite, &authority, &prior, &revoked_admin, &epoch_key));
         let mut invalid = loaded.clone();
         invalid.1.swap(0, 1);
         assert!(restore_registry(&*suite, &genesis, &invalid).is_none());
         assert!(restore_registry(&*suite, &revoked_admin, &loaded).is_none());
         let mut blocked = authority;
         blocked.blocked = true;
-        assert!(!blocked.permits(&revoked_admin));
+        assert!(!recovered.permits(&*suite, &blocked, &prior, &revoked_admin, &epoch_key));
     }
+    engine
+        .table
+        .delete(SNAPSHOT, REGISTRY_ACTIVATION)
+        .await
+        .unwrap();
     engine.table.delete(SNAPSHOT, REGISTRY_SLOT).await.unwrap();
     assert_eq!(engine.pending_revision_count().await.unwrap(), 2);
     assert_eq!(
@@ -798,4 +914,224 @@ async fn signed_registry_revocation_gates_epoch_publication() {
         Some("retained local edit")
     );
     engine.shutdown().await;
+}
+
+// Controlled transport. The caller supplies the trusted credential associations
+// and authority. Each engine has its own persistent namespace.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), tokio::test)]
+async fn offline_snapshot_exchange_and_revoked_retry() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let dir = tempfile::tempdir().unwrap();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut sender_config = VeilidConfig::new(
+        "VeiSpaceExchange",
+        "VeiSpace",
+        "org",
+        dir.path().to_str(),
+        None,
+    );
+    #[cfg(target_arch = "wasm32")]
+    let mut sender_config = VeilidConfig {
+        program_name: "VeiSpaceExchange".into(),
+        ..VeilidConfig::default()
+    };
+    sender_config.namespace = "exchange_sender".into();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        sender_config.protected_store.always_use_insecure_storage = true;
+    }
+    let mut receiver_config = sender_config.clone();
+    receiver_config.namespace = "exchange_receiver".into();
+    let mut sender = Engine::open(sender_config.clone()).await.unwrap();
+    sender.create().await.unwrap();
+    sender.edit("offline 🌲").await.unwrap();
+    sender.shutdown().await;
+    let mut sender = Engine::open(sender_config).await.unwrap();
+    let snapshot = sender.load_snapshot().await.unwrap().unwrap();
+    let sender_api = sender.api.clone();
+    let crypto = sender_api.crypto().unwrap();
+    let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+    let identity = suite.generate_keypair();
+    let publisher = suite.generate_keypair();
+    let recipient = suite.generate_keypair();
+    let mut registry = DeviceRegistry::new(identity.key());
+    for device in [&publisher, &recipient] {
+        let body = registry.body(&device.key(), false);
+        let proof = suite
+            .sign(&identity.key(), &identity.secret(), &body)
+            .unwrap();
+        assert!(registry.apply(&*suite, &device.key(), false, &proof));
+    }
+    let authority = Authority::new([1; 32], publisher.key(), [2; 32]);
+    let key = suite.random_shared_secret();
+    let activation =
+        RegistryActivation::issue(&*suite, &authority, &registry, &publisher, &key).unwrap();
+    let dispatch = |registry: &DeviceRegistry, bytes: &[u8], mailbox: &mut Vec<Record>| {
+        if activation.permits(&*suite, &authority, registry, &publisher.key(), &key)
+            && activation.recipients.contains(&recipient.key())
+        {
+            mailbox.push(seal(&*suite, &authority, &publisher, &key, bytes).unwrap());
+        }
+    };
+    let mut mailbox = Vec::new();
+    dispatch(&registry, &snapshot, &mut mailbox);
+    assert_eq!(mailbox.len(), 1);
+    let receiver = Engine::open(receiver_config.clone()).await.unwrap();
+    assert!(receiver.read().await.unwrap().is_none());
+    let receiver_crypto = receiver.api.crypto().unwrap();
+    let receiver_suite = receiver_crypto.get(CRYPTO_KIND_VLD0).unwrap();
+    // The test supplies trusted device/DH key associations out of band.
+    let sender_dh = suite.generate_keypair();
+    let receiver_dh = receiver_suite.generate_keypair();
+    let mut context = Vec::new();
+    ciborium::into_writer(
+        &(
+            "fixture.exchange.wrap",
+            authority.scope,
+            authority.head,
+            &activation.proof,
+            publisher.key(),
+            recipient.key(),
+            sender_dh.key(),
+            receiver_dh.key(),
+        ),
+        &mut context,
+    )
+    .unwrap();
+    let wrap_key = suite
+        .generate_shared_secret(&receiver_dh.key(), &sender_dh.secret(), &context)
+        .unwrap();
+    let nonce = suite.random_nonce();
+    let wrapped = suite
+        .encrypt_aead(key.ref_value().as_ref(), &nonce, &wrap_key, Some(&context))
+        .unwrap();
+    let mut envelope = Vec::new();
+    ciborium::into_writer(&(&context, &nonce, &wrapped), &mut envelope).unwrap();
+    let signature = suite
+        .sign(&publisher.key(), &publisher.secret(), &envelope)
+        .unwrap();
+    assert!(receiver_suite
+        .verify(&authority.admin, &envelope, &signature)
+        .unwrap());
+    let wrong = receiver_suite
+        .generate_shared_secret(
+            &sender_dh.key(),
+            &receiver_suite.generate_keypair().secret(),
+            &context,
+        )
+        .unwrap();
+    assert!(receiver_suite
+        .decrypt_aead(&wrapped, &nonce, &wrong, Some(&context))
+        .is_err());
+    let unwrap_key = receiver_suite
+        .generate_shared_secret(&sender_dh.key(), &receiver_dh.secret(), &context)
+        .unwrap();
+    let raw = zeroize::Zeroizing::new(
+        receiver_suite
+            .decrypt_aead(&wrapped, &nonce, &unwrap_key, Some(&context))
+            .unwrap(),
+    );
+    assert_eq!(raw.len(), 32);
+    let received_key = SharedSecret::new(CRYPTO_KIND_VLD0, BareSharedSecret::new(raw.as_slice()));
+    assert!(activation.permits(
+        &*receiver_suite,
+        &authority,
+        &registry,
+        &publisher.key(),
+        &received_key
+    ));
+    let record = mailbox.pop().unwrap();
+    let delivery_id = suite
+        .generate_hash(&manifest(&authority, &record.0))
+        .to_string();
+    let expected_digest = suite.generate_hash(&snapshot).to_string();
+    let imported = open(&*receiver_suite, &authority, &received_key, &record).unwrap();
+    let doc = Document::restore(&imported).unwrap();
+    assert_eq!(doc.contents(), "offline 🌲");
+    // First delivery to an empty fixture replica. Record the exact snapshot
+    // and its digest together, then verify both after reopen before ACK.
+    let digest = receiver_suite.generate_hash(&imported).to_string();
+    let tx = receiver.table.transact();
+    tx.store(SNAPSHOT, NOTE, &imported).await.unwrap();
+    tx.store_json(
+        SNAPSHOT,
+        b"exchange-receipt",
+        &(delivery_id.clone(), &digest),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    drop(receiver_suite);
+    drop(receiver_crypto);
+    receiver.shutdown().await;
+    let receiver = Engine::open(receiver_config).await.unwrap();
+    let saved = receiver.load_snapshot().await.unwrap().unwrap();
+    let (saved_delivery, receipt): (String, String) = receiver
+        .table
+        .load_json(SNAPSHOT, b"exchange-receipt")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(suite.generate_hash(&saved).to_string(), receipt);
+    let acknowledgement = |delivery: &str, digest: &str| {
+        let mut bytes = Vec::new();
+        ciborium::into_writer(
+            &(
+                "fixture.exchange.persisted",
+                authority.scope,
+                authority.head,
+                &activation.proof,
+                publisher.key(),
+                recipient.key(),
+                delivery,
+                digest,
+            ),
+            &mut bytes,
+        )
+        .unwrap();
+        bytes
+    };
+    let confirmed = acknowledgement(&saved_delivery, &receipt);
+    let receiver_crypto = receiver.api.crypto().unwrap();
+    let receiver_suite = receiver_crypto.get(CRYPTO_KIND_VLD0).unwrap();
+    let ack = receiver_suite
+        .sign(&recipient.key(), &recipient.secret(), &confirmed)
+        .unwrap();
+    drop(receiver_suite);
+    drop(receiver_crypto);
+    let expected = acknowledgement(&delivery_id, &expected_digest);
+    assert!(suite.verify(&recipient.key(), &expected, &ack).unwrap());
+    assert!(!suite.verify(&publisher.key(), &expected, &ack).unwrap());
+    assert!(!suite
+        .verify(
+            &recipient.key(),
+            &acknowledgement("other delivery", &expected_digest),
+            &ack
+        )
+        .unwrap());
+    assert_eq!(
+        receiver.read().await.unwrap().as_deref(),
+        Some("offline 🌲")
+    );
+    sender.edit("pending after removal").await.unwrap();
+    let body = registry.body(&publisher.key(), true);
+    let proof = suite
+        .sign(&identity.key(), &identity.secret(), &body)
+        .unwrap();
+    assert!(registry.apply(&*suite, &publisher.key(), true, &proof));
+    dispatch(
+        &registry,
+        &sender.load_snapshot().await.unwrap().unwrap(),
+        &mut mailbox,
+    );
+    assert!(mailbox.is_empty());
+    assert_eq!(
+        sender.recover_pending_revision(2).await.unwrap().as_deref(),
+        Some("pending after removal")
+    );
+    receiver.shutdown().await;
+    drop(suite);
+    drop(crypto);
+    sender.shutdown().await;
 }

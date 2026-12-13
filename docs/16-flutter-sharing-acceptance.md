@@ -1,0 +1,77 @@
+# Flutter sharing app acceptance
+
+The sign-off build is an installable Flutter app on Android and iOS and a
+Flutter Web app. It exercises VeiSpace through its generated Dart bindings and
+the shared Rust core. Use the same Notes profile on all three platforms. The
+test operator needs two identities and at least three device instances so
+membership changes, device linking and device revocation can be exercised
+independently. Use a separate browser profile per Web device. Verify Android
+to Web and iOS to Web in both directions.
+
+The Batch 13 Notes build has passed user testing for local save, restore and
+writer handover. The sharing rows below describe acceptance criteria for later
+builds. Record the platform, OS or browser version, build ID, participant and
+device setup, expected result and actual result for each row.
+
+| App journey | How to test | Pass condition | Work dependency |
+| --- | --- | --- | --- |
+| Identity and onboarding | Create separate identities on mobile and Web. Close the app and reopen it. | Identities and device credentials persist on supported platforms. Routine use requires no recovery phrase. Browser storage limitations are visible. | P3, G0/G1 |
+| Spaces and documents | Create and rename a Space. Create, edit, list and delete Notes while offline. Reopen on the same device. | Local state, references and pending changes survive restart. Deletions do not reappear after reconnect. | P2/P4, G5 |
+| Contact cards and invites | Exchange contact cards. Send a targeted invite and accept it later. Repeat with a generic link and explicit admin approval. Try a cancelled, expired or reused invite. | Admission is limited to eligible recipients. Generic requests remain pending until approved. Rejected invites do not unlock data. | P5, G2/G3/G4 |
+| Shared editing | Edit one shared note on mobile and Web before reconnecting either. Bring devices online sequentially. Pause and resume sync. | Both devices converge and retain full local replicas. The app distinguishes pending, blocked and verified sync states. | P4/P5, G1/G2/G3/G5 |
+| Attachments | Add a file while offline. Sync across platforms, open it and compare bytes. Interrupt and resume transfer, then delete it. Try a file over 5 MiB. | Original bytes match, deleted files remain deleted, and the over-limit file produces a clear error without partial publication. | P2/P4, G3/G5 |
+| Roles and administration | Invite a Read member. Attempt to edit, upgrade to ReadWrite, then transfer administration and ownership to eligible successors. | Read cannot publish edits. Only the designated admin can change membership. The former Owner becomes ReadWrite after transfer. | P5, G2 |
+| Revocation and conflict | Make edits on a device while offline. Revoke that device or its membership. Reconnect after the revocation is learned. Exercise a controlled authority fork. | Revoked devices receive no replacement keys and submit no newly unauthorized content once revocation is known. Local pending edits remain accessible. A fork blocks publication and permits local edits. | P4/P5, G2/G5 |
+| Device linking and Private User Space | Link a second device under one identity. Sync contacts, membership references and full live Space data. Revoke one device. | A linked device inherits eligible content access. Admin designation requires explicit transfer. Revocation targets the selected device. | P6, G2/G3/G4 |
+| Backup and recovery | Export an archive, restore with the phrase on a fresh instance, and test the phrase with no archive or surviving replica. Exercise emergency takeover and a supported root migration. | The archive warns about plaintext and contains no reusable device credentials. Phrase-only recovery restores identity. Eligible data returns when available, with freshness reported. Transferred ownership stays transferred. | P7, G2/G3/G4/G5 |
+| Reconciliation and storage | Rejoin a stale replica after the checkpoint horizon with unsent work. Inspect sync status and local diagnostics after recovery. | Live data converges, pending edits remain recoverable, stale data does not reappear, and diagnostics expose no content or credentials. | P4/P8, G2/G3/G5 |
+
+## Implementation order
+
+1. Qualify the exact identity, Space authority and epoch activation contracts.
+   Batch 14 exercises a signed activation against replayed registry evidence
+   in a controlled fixture. The remaining integration must bind all relevant
+   registry heads and Space grants and validate device possession and envelopes.
+2. Run a controlled two-device exchange with encrypted objects and durable
+   acknowledgements. Verify restart, offline merge, revocation, key rotation
+   and local recovery of blocked edits before enabling a sharing UI.
+3. Expose identity, Spaces, invitations, membership and sync through the Dart
+   bridge, then exercise the first mobile/Web pair through the Flutter app.
+   Extend the same app to the rest of the table as the core gates are met.
+4. Run the complete matrix on installable mobile builds and a browser-hosted
+   build for product sign-off. Production publication also requires the
+   protocol compatibility and release gates G6/G7.
+
+See [implementation phases](07-implementation.md), [open gates](09-open-issues.md)
+and [conformance scenarios](../tests/conformance-cases.md).
+
+## Batch 15 controlled exchange
+
+The engine fixture opens two persistent namespaces. A sender saves an offline
+edit, restarts, and seals the recovered Loro snapshot for a registered device.
+The receiver verifies and opens that record, commits the snapshot and receipt
+together, and reads both after restart. A signed publisher revocation blocks
+the next dispatch and leaves its pending edit recoverable. This exercises
+first delivery into an empty replica with an in-process mailbox and a
+pre-provisioned key. Recipient key provisioning, live Veilid transport,
+authenticated acknowledgements, concurrent merge, and the Flutter sharing
+screens still require implementation and qualification.
+
+## Batch 16 recipient delivery and acknowledgement
+
+The two-replica fixture now wraps the epoch key for the receiver's distinct
+DH credential. The signed envelope binds both device and DH keys, the Space
+authority and the activation proof. The receiver opens the note using the
+unwrapped key. A different DH secret fails to open the envelope.
+
+The receiver commits the note, delivery identifier and snapshot digest in
+one transaction. After reopening it reads the receipt and snapshot, checks
+the digest and signs an acknowledgement. The sender verifies the expected
+recipient, activation, delivery and snapshot. An unrelated signer or changed
+delivery identifier fails verification.
+
+The fixture supplies trusted device-to-DH associations and retains credentials
+in memory across engine reopen. The invitation flow must establish these
+associations through verified possession and membership evidence. Live DHT
+delivery, persistent credential recovery, and a user-facing Flutter invitation
+remain open.

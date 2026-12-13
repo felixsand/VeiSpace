@@ -29,7 +29,11 @@ impl Writer {
     }
 
     pub async fn release(self) {
-        drop(self.0);
+        // A child created by a concurrent fork can briefly inherit the open
+        // file description until exec. Release its lock before dropping our FD.
+        if let Err(error) = self.0.unlock() {
+            crate::backend_error("writer_unlock", error.kind(), Error::Storage);
+        }
     }
 }
 

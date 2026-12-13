@@ -40,7 +40,7 @@ def main():
                     )
                     results = page.locator("#output").text_content()
                     print(results)
-                    if "test result: ok." not in results or "0 passed;" in results:
+                    if not re.search(r"^test result: ok\. [1-9][0-9]* passed; 0 failed;", results, re.MULTILINE):
                         raise RuntimeError("Browser fixture failed or no browser tests ran")
                 finally:
                     browser.close()

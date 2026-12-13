@@ -11,6 +11,9 @@ The approved v0.3.1 [local replica and qualification contract](docs/03-decisions
 The local notes example uses the Rust engine through generated Flutter Rust
 Bridge bindings. Build instructions, the tested platform matrix and remaining
 gates are in [the milestone 1 engineering report](docs/12-foundation.md).
+Use the [manual testing guide](docs/15-manual-testing.md) to exercise the local
+Flutter Notes app. The [Flutter sharing acceptance matrix](docs/16-flutter-sharing-acceptance.md)
+tracks mobile and Web sign-off for the full app.
 
 **Specification status:** Architecture baseline approved. Protocol v1 and production security review remain open. VeiSpace is the approved project name. Architecture baseline v0.3 supersedes v0.2.0 on the revised policies and implementation preferences in [docs/11-revision-review.md](docs/11-revision-review.md).
 

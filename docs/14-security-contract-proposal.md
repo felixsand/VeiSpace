@@ -95,3 +95,25 @@ No cross-store atomicity claim. ACK only after verified persistence.
 Batch 12 code only extends the test registry with persisted signed history and
 orderly restart replay. It does not implement this proposed wire profile,
 atomic epoch activation, root migration, fork reconciliation or production gates.
+
+The Batch 13 fixture follows the proposed activation order on a bounded,
+two-generation local test profile. It reads back the staged ProtectedStore key,
+replays the candidate authority and checks the matching commitment and outbox.
+It then stages the authority history, encrypted outbox, commitment and active
+pointer together in one TableStore transaction. An explicit rollback leaves
+the previous generation active. A committed generation survives orderly reopen
+and fails closed if its secret is absent. Registry eligibility, persistent
+freshness evidence, power-loss qualification and production store behavior
+remain part of G2/G5 exit evidence.
+
+Batch 14 adds a separate single-identity activation fixture. The designated
+Space admin signs the Space scope and authority head, its own device key,
+the replayed registry head, the exact eligible device list, and a digest of
+the random epoch key. Verification compares the device list and head against
+the currently replayed registry before accepting the signature. A known fork
+or later revocation blocks the activation. The historical positive control
+checks that the signature was valid against its original registry revision.
+The fixture keeps registry and activation evidence in separate test records
+and holds the comparison key in memory across reopen. Production activation
+still needs authenticated multi-identity roster composition, recipient
+envelopes, durable activation and freshness evidence, and a reviewed encoding.

@@ -12,6 +12,7 @@ class NotePage extends StatefulWidget {
 class _NotePageState extends State<NotePage> {
   final text = TextEditingController();
   bool busy = true;
+  bool bridgeInitialized = false;
   bool ready = false;
   bool exists = false;
   String status = 'Opening local storage…';
@@ -24,10 +25,14 @@ class _NotePageState extends State<NotePage> {
 
   Future<void> open() async {
     await perform(() async {
-      await engine.RustLib.init();
+      status = 'Opening local storage…';
+      if (!bridgeInitialized) {
+        await engine.RustLib.init();
+        bridgeInitialized = true;
+      }
       if (!await engine.tryInitialize()) {
         status =
-            'This note is open in another session. Close it and reopen here.';
+            'This note is open in another session. Close it and try again.';
         return;
       }
       final note = await engine.readNote();
@@ -46,7 +51,7 @@ class _NotePageState extends State<NotePage> {
     } catch (_) {
       status = ready
           ? 'Write failed. Your draft is still here.'
-          : 'Could not open local storage. Check storage access and restart.';
+          : 'Could not open local storage. Check storage access and try again.';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -67,6 +72,8 @@ class _NotePageState extends State<NotePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(status),
+          if (!busy && !ready)
+            FilledButton(onPressed: open, child: const Text('Try again')),
           if (exists)
             TextField(
               controller: text,
@@ -74,21 +81,22 @@ class _NotePageState extends State<NotePage> {
               maxLines: 5,
               decoration: const InputDecoration(labelText: 'Document contents'),
             ),
-          FilledButton(
-            onPressed: busy || !ready
-                ? null
-                : () => perform(() async {
-                    if (exists) {
-                      await engine.saveNote(text: text.text);
-                      status = 'Saved locally';
-                    } else {
-                      await engine.createNote();
-                      exists = true;
-                      status = 'Document created';
-                    }
-                  }),
-            child: Text(exists ? 'Save' : 'Create document'),
-          ),
+          if (ready)
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () => perform(() async {
+                      if (exists) {
+                        await engine.saveNote(text: text.text);
+                        status = 'Saved locally';
+                      } else {
+                        await engine.createNote();
+                        exists = true;
+                        status = 'Document created';
+                      }
+                    }),
+              child: Text(exists ? 'Save' : 'Create document'),
+            ),
         ],
       ),
     ),
