@@ -141,3 +141,30 @@ probe now accepts `VEISPACE_DIRECT_BOOTSTRAP=tcp` to try the advertised
 native Veilid TCP transport with the same signed v1 bootstrap validation.
 Use `ws` for the previous WebSocket probe, or leave the variable unset
 for normal TXT bootstrap.
+
+## Transport review, 2026-12-13 (ADR-049, P4/P5, G1–G5 open)
+
+Suspend operator bootstrap trials. The Mac trace shows 284 connect failures
+with zero live peers across two nodes. TCP mode resolved both hosts. In
+veilid-core 0.5.7 network_manager/network/native/mod.rs, the TCP branch of
+send_recv_data_unbound_to_dial_info wraps the connect call before sending
+the B01T request. The error display loses the inner cause. A successful nc
+connection cannot establish that the Veilid process connected. Neither a
+firewall nor a server outage is established. The captured signed v1 TXT
+records verify with the default signing keys. No alternate keys or unsigned
+bootstrap fallback are used.
+
+The manual hosted workflow runs controlled tests on macOS and Linux, then
+the ignored synthetic delivery test. TCP preflight uses the pinned socket
+helper with a 10 s total budget before starting nodes. A successful connect
+does not qualify bootstrap. Require public routing readiness, a non-offline
+write and matching forced read from the other node. This still tests only
+32 random bytes. Preserve failing results and do not request user retries.
+
+The detached exchange fixture stages the signed encrypted Loro record in
+a real single-writer DHT record, closes and reopens it, requires offline
+status and checks byte equality before decoding. The receiver still obtains
+the bytes through the test harness. No exchange fixture data goes online.
+Next require independently running peers, reviewed invitation and envelope
+formats, recipient persistence through restart and a verified receipt before
+Flutter sign-off. No production networking or SDK behavior changed.

@@ -1244,7 +1244,7 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
         &publisher.key(),
         &received_key
     ));
-    let record = mailbox.pop().unwrap();
+    let record = queued_record(&sender, mailbox.pop().unwrap()).await;
     let delivery_id = suite
         .generate_hash(&manifest(&authority, &record.0))
         .to_string();
@@ -1335,4 +1335,43 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     sender.table.delete(SNAPSHOT, admission_slot).await.unwrap();
     sender.table.delete(SNAPSHOT, REGISTRY_SLOT).await.unwrap();
     sender.shutdown().await;
+}
+
+// Test-only, detached node. Re-read only bytes we wrote ourselves. This is
+// deliberately not a network parser or evidence of remote publication.
+async fn queued_record(engine: &Engine, record: Record) -> Record {
+    use veilid_core::{DHTReportScope, DHTSchema};
+    let mut bytes = Vec::new();
+    ciborium::into_writer(&record, &mut bytes).unwrap();
+    assert!(bytes.len() <= 32768);
+    drop(record);
+    let routing = engine.api.routing_context().unwrap();
+    let descriptor = routing
+        .create_dht_record(CRYPTO_KIND_VLD0, DHTSchema::dflt(1).unwrap(), None)
+        .await
+        .unwrap();
+    let key = descriptor.key();
+    assert!(routing
+        .set_dht_value(key.clone(), 0, bytes.clone(), None)
+        .await
+        .unwrap()
+        .is_none());
+    routing.close_dht_record(key.clone()).await.unwrap();
+    let reopened = routing.open_dht_record(key.clone(), None).await.unwrap();
+    assert!(reopened.key() == key);
+    let report = routing
+        .inspect_dht_record(key.clone(), None, DHTReportScope::Local)
+        .await
+        .unwrap();
+    assert!(report.offline_subkeys().data().contains(0));
+    let value = routing
+        .get_dht_value(key.clone(), 0, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(value.data() == bytes);
+    let restored = ciborium::from_reader(value.data()).unwrap();
+    routing.close_dht_record(key.clone()).await.unwrap();
+    routing.delete_dht_record(key).await.unwrap();
+    restored
 }

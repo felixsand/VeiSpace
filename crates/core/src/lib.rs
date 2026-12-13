@@ -242,6 +242,55 @@ impl Engine {
 mod tests {
     use super::*;
 
+    // Exercise the same socket helper as RawTcpProtocolHandler before
+    // starting two nodes. Preserve only the failure category and OS code.
+    async fn reachable(address: std::net::SocketAddr) -> bool {
+        use veilid_core::tools::{connect_async_tcp_stream, TimeoutOr};
+        match connect_async_tcp_stream(None, address, 3000).await {
+            Ok(TimeoutOr::Value(_)) => true,
+            Ok(TimeoutOr::Timeout) => {
+                eprintln!("TCP connect timed out");
+                false
+            }
+            Err(error) => {
+                eprintln!(
+                    "TCP connect failed {:?} OS code {:?}",
+                    error.kind(),
+                    error.raw_os_error()
+                );
+                false
+            }
+        }
+    }
+
+    async fn bootstrap_preflight(endpoints: [&str; 2]) -> bool {
+        for endpoint in endpoints {
+            let Some(host) = endpoint.strip_prefix("tcp://") else {
+                continue;
+            };
+            match tokio::net::lookup_host(host).await {
+                Ok(addresses) => {
+                    for address in addresses.take(4) {
+                        if reachable(address).await {
+                            return true;
+                        }
+                    }
+                }
+                Err(error) => eprintln!("Bootstrap lookup failed {:?}", error.kind()),
+            }
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn tcp_preflight_distinguishes_closed_and_open_ports() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("tcp://{}", listener.local_addr().unwrap());
+        assert!(bootstrap_preflight(["", &endpoint]).await);
+        drop(listener);
+        assert!(!bootstrap_preflight([&endpoint, &endpoint]).await);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "requires two peers with access to Veilid bootstrap and DHT routing"]
     async fn veilid_live_delivery() {
@@ -278,6 +327,14 @@ mod tests {
             ]),
             Some(_) => panic!("VEISPACE_DIRECT_BOOTSTRAP must be tcp or ws"),
         };
+        if let Some(tcp) = endpoints.filter(|_| direct_bootstrap.as_deref() == Some("tcp")) {
+            assert!(
+                tokio::time::timeout(Duration::from_secs(10), bootstrap_preflight(tcp))
+                    .await
+                    .expect("Bootstrap resolution or connect timed out"),
+                "No bootstrap TCP connection established. Skipping two-node startup."
+            );
+        }
         let root = tempfile::tempdir().unwrap();
         let config = |namespace: &str| {
             let path = root.path().join(namespace);
@@ -575,3 +632,36 @@ mod crypto_candidate;
 
 #[cfg(test)]
 mod publication_candidate;
+
+// Public DNS records captured on 2026-12-13. Never used for actual routing.
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn captured_bootstrap_records_match_pinned_keys() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cfg = VeilidConfig::new(
+        "VeiSpaceKeys",
+        "VeiSpace",
+        "org",
+        root.path().to_str(),
+        None,
+    );
+    cfg.namespace = "key_probe".into();
+    cfg.protected_store.always_use_insecure_storage = true;
+    let keys = cfg.network.routing_table.bootstrap_keys.clone();
+    let engine = Engine::open(cfg).await.unwrap();
+    {
+        let crypto = engine.api.crypto().unwrap();
+        let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+        for record in include_str!("../../../tests/bootstrap-v1-20261213.txt").lines() {
+            let (prefix, signature) = record.split_at(record.rfind('|').unwrap() + 1);
+            let signature = signature.parse::<veilid_core::Signature>().unwrap();
+            let verifies = |data: &str| {
+                keys.iter()
+                    .any(|key| suite.verify(key, data.as_bytes(), &signature).unwrap())
+            };
+            assert!(verifies(prefix));
+            assert!(!verifies(&prefix.replace("T5150", "T5151")));
+        }
+    }
+    engine.shutdown().await;
+}

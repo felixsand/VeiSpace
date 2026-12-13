@@ -201,3 +201,10 @@ history, reopen and replay against trusted genesis; reject reordered history and
 wrong genesis; revoked administrator remains blocked and pending edits recover.
 ADR-053/G2/G5. Abrupt termination, fork evidence, atomic activation and rollback
 remain unexecuted scenarios.
+
+### Transport regression coverage (ADR-049, controlled only)
+
+- captured_bootstrap_records_match_pinned_keys verifies both captured signatures and rejects a changed TCP port on each.
+- tcp_preflight_distinguishes_closed_and_open_ports checks the native Veilid connector on loopback. No bootstrap protocol or remote peer is inferred.
+- offline_snapshot_exchange_and_revoked_retry requires a reopened local DHT record to retain the exact encrypted bytes and report the offline subkey before controlled import. An offline write cannot satisfy the live test.
+- veilid_live_delivery is separately opt-in. Failure to resolve, connect, reach public routing or retrieve the same bytes from an independent engine must fail qualification.
