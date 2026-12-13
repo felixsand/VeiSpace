@@ -272,6 +272,7 @@ mod tests {
                 Ok(addresses) => {
                     for address in addresses.take(4) {
                         if reachable(address).await {
+                            eprintln!("Bootstrap TCP connection succeeded. Starting Veilid peers.");
                             return true;
                         }
                     }
@@ -280,6 +281,47 @@ mod tests {
             }
         }
         false
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn tcp_preflight_stream_roundtrip() {
+        use veilid_core::tools::{connect_async_tcp_stream, TimeoutOr};
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = server.local_addr().unwrap();
+            let TimeoutOr::Value(client) =
+                connect_async_tcp_stream(None, address, 2000).await.unwrap()
+            else {
+                panic!("Loopback connect timed out")
+            };
+            let (peer, _) = server.accept().await.unwrap();
+            for (sender, receiver, byte) in [(&client, &peer, 5u8), (&peer, &client, 7u8)] {
+                loop {
+                    sender.writable().await.unwrap();
+                    match sender.try_write(&[byte]) {
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                        result => {
+                            assert_eq!(result.unwrap(), 1);
+                            break;
+                        }
+                    }
+                }
+                let mut buf = [0];
+                loop {
+                    receiver.readable().await.unwrap();
+                    match receiver.try_read(&mut buf) {
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                        result => {
+                            assert_eq!(result.unwrap(), 1);
+                            break;
+                        }
+                    }
+                }
+                assert_eq!(buf, [byte]);
+            }
+        })
+        .await
+        .expect("Loopback exchange timed out");
     }
 
     #[tokio::test]

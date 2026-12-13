@@ -168,3 +168,27 @@ the bytes through the test harness. No exchange fixture data goes online.
 Next require independently running peers, reviewed invitation and envelope
 formats, recipient persistence through restart and a verified receipt before
 Flutter sign-off. No production networking or SDK behavior changed.
+
+## Isolated standard TCP experiment (ADR-049, P4, G1–G5 remain open)
+
+On macOS both endpoints accepted Rust std::net::TcpStream::connect_timeout.
+The native Veilid connector had reported OS code 9 for both. Different
+executables were tested, so this does not isolate a defect to a dependency.
+
+Run python3 ci/try-standard-tcp.py for loopback only. With --live the same
+build additionally runs the existing synthetic two-node DHT probe. This
+requires Python 3, Cargo, cached dependencies or registry access and an
+unrestricted network for public delivery. No Flutter launch is involved.
+The script verifies the locked upstream crate digest and works in a temporary
+workspace under target. It patches only the native Tokio unbound connector,
+using a bounded standard Rust connection on a blocking worker, restoring
+nonblocking mode and TCP_NODELAY before registering with Tokio. No zero-linger
+option is applied to these sockets. Bound connections retain upstream behavior.
+Timeout cancels the caller's wait. A running blocking connect may continue
+until its own timeout. Do not ship this experiment as a general network fix.
+No trust keys, DHT semantics, security gates or production SDK defaults change.
+
+Require both loopback tests before the public probe. A successful preflight
+only proves TCP connectivity. Require both nodes ready and verified retrieval
+of a synthetic DHT value for live delivery. Zero live peers or queued writes
+remain failures. Never send real documents or secrets in this probe.
