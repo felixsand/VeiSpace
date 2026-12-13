@@ -243,6 +243,78 @@ mod tests {
     use super::*;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires two peers with access to Veilid bootstrap and DHT routing"]
+    async fn veilid_live_delivery() {
+        use std::time::Duration;
+        use veilid_core::{DHTReportScope, DHTSchema};
+
+        let root = tempfile::tempdir().unwrap();
+        let config = |namespace: &str| {
+            let path = root.path().join(namespace);
+            let mut config =
+                VeilidConfig::new("VeiSpaceLiveProbe", "VeiSpace", "org", path.to_str(), None);
+            config.namespace = namespace.into();
+            config.protected_store.always_use_insecure_storage = true;
+            config
+        };
+        let publisher = Engine::open(config("live_publisher")).await.unwrap();
+        let receiver = Engine::open(config("live_receiver")).await.unwrap();
+        let result = tokio::time::timeout(Duration::from_secs(30), async {
+            publisher.attach().await.unwrap();
+            receiver.attach().await.unwrap();
+            loop {
+                let publisher_state = publisher.api.get_state().await.unwrap();
+                let receiver_state = receiver.api.get_state().await.unwrap();
+                if publisher_state.attachment.public_internet_ready
+                    && receiver_state.attachment.public_internet_ready
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            eprintln!("Both test replicas reached public routing readiness");
+            let writer = publisher.api.routing_context().unwrap();
+            let reader = receiver.api.routing_context().unwrap();
+            let record = writer
+                .create_dht_record(CRYPTO_KIND_VLD0, DHTSchema::dflt(1).unwrap(), None)
+                .await
+                .unwrap();
+            let key = record.key();
+            let payload = publisher
+                .api
+                .crypto()
+                .unwrap()
+                .get(CRYPTO_KIND_VLD0)
+                .unwrap()
+                .random_bytes(32);
+            assert!(writer
+                .set_dht_value(key.clone(), 0, payload.clone(), None)
+                .await
+                .unwrap()
+                .is_none());
+            let report = writer
+                .inspect_dht_record(key.clone(), None, DHTReportScope::Local)
+                .await
+                .unwrap();
+            assert!(!report.offline_subkeys().data().contains(0));
+            let opened = reader.open_dht_record(key.clone(), None).await.unwrap();
+            assert_eq!(opened.key(), key);
+            let value = reader
+                .get_dht_value(key.clone(), 0, true)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(value.data(), payload);
+            reader.close_dht_record(key.clone()).await.unwrap();
+            writer.close_dht_record(key).await.unwrap();
+        })
+        .await;
+        receiver.shutdown().await;
+        publisher.shutdown().await;
+        result.expect("Veilid bootstrap or DHT delivery did not complete in 30 seconds");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn veilid_local_capabilities() {
         use veilid_core::{DHTSchema, ValueData};
 

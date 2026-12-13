@@ -84,3 +84,23 @@ The fixture uses one identity registry and holds the invitation in memory.
 Two independently enrolled identities, durable invite consumption, discovery
 and network delivery still need implementation. Live sharing also depends on
 review of the registered invitation and envelope transcripts.
+
+## Batch 20 persisted invitation fixture and network probe
+
+The sender stages invitation and acceptance digests, the resulting registry
+head, and the signed registry history together. A rollback leaves both
+records absent. After commit and reopen, the sender replays the registry
+before it releases the test epoch. The matching acceptance resolves to the
+stored head and a conflicting acceptance fails. The fixture still holds
+device credentials in memory and uses one identity registry.
+
+The independent native DHT capability test exchanges a random synthetic
+value with a second Veilid engine and distinct storage. It requires live
+bootstrap connectivity and checks that the write is absent from the offline
+queue and that the second engine can refresh the exact value. Run it with
+`cargo test --locked --workspace veilid_live_delivery -- --ignored --nocapture`.
+It exercises transport capability without using invitation data or note content.
+
+In the managed execution workspace, the live probe timed out before both
+peers reported public routing readiness. No DHT value was exchanged.
+The controlled tests passed on native Linux (29) and Chromium WASM (20).

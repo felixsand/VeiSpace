@@ -975,7 +975,7 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     sender.create().await.unwrap();
     sender.edit("offline 🌲").await.unwrap();
     sender.shutdown().await;
-    let mut sender = Engine::open(sender_config).await.unwrap();
+    let sender = Engine::open(sender_config.clone()).await.unwrap();
     let snapshot = sender.load_snapshot().await.unwrap().unwrap();
     let sender_api = sender.api.clone();
     let crypto = sender_api.crypto().unwrap();
@@ -1082,6 +1082,74 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
         )
         .unwrap();
     assert!(registry.apply(&*suite, &recipient.key(), false, &recipient_link));
+    assert!(!registry.apply(&*suite, &recipient.key(), false, &recipient_link));
+    let offer_id = suite.generate_hash(&offer).to_string();
+    let acceptance_id = suite.generate_hash(&expected).to_string();
+    let admitted_head = registry.head.clone();
+    let history = (
+        identity.key(),
+        vec![
+            (publisher.key(), false, owner_link),
+            (recipient.key(), false, recipient_link.clone()),
+        ],
+    );
+    let admission = (&offer_id, &acceptance_id, &admitted_head);
+    let admission_slot = b"exchange-invitation-admission";
+    let stage = || async {
+        let tx = sender.table.transact();
+        tx.store_json(SNAPSHOT, REGISTRY_SLOT, &history)
+            .await
+            .unwrap();
+        tx.store_json(SNAPSHOT, admission_slot, &admission)
+            .await
+            .unwrap();
+        tx
+    };
+    stage().await.rollback();
+    assert!(sender
+        .table
+        .load(SNAPSHOT, REGISTRY_SLOT)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(sender
+        .table
+        .load(SNAPSHOT, admission_slot)
+        .await
+        .unwrap()
+        .is_none());
+    stage().await.commit().await.unwrap();
+    drop(suite);
+    drop(crypto);
+    drop(sender_api);
+    sender.shutdown().await;
+
+    let mut sender = Engine::open(sender_config).await.unwrap();
+    let sender_api = sender.api.clone();
+    let crypto = sender_api.crypto().unwrap();
+    let suite = crypto.get(CRYPTO_KIND_VLD0).unwrap();
+    let saved: RegistryState = sender
+        .table
+        .load_json(SNAPSHOT, REGISTRY_SLOT)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut registry = restore_registry(&*suite, &identity.key(), &saved).unwrap();
+    let outcome: (String, String, String) = sender
+        .table
+        .load_json(SNAPSHOT, admission_slot)
+        .await
+        .unwrap()
+        .unwrap();
+    let prior_outcome = |offered: &str, accepted: &str| {
+        (outcome.0 == offered && outcome.1 == accepted && outcome.2 == registry.head)
+            .then_some(outcome.2.as_str())
+    };
+    assert_eq!(
+        prior_outcome(&offer_id, &acceptance_id),
+        Some(admitted_head.as_str())
+    );
+    assert_eq!(prior_outcome(&offer_id, "conflicting acceptance"), None);
     assert!(!registry.apply(&*suite, &recipient.key(), false, &recipient_link));
     let key = suite.random_shared_secret();
     let activation =
@@ -1264,5 +1332,7 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     receiver.shutdown().await;
     drop(suite);
     drop(crypto);
+    sender.table.delete(SNAPSHOT, admission_slot).await.unwrap();
+    sender.table.delete(SNAPSHOT, REGISTRY_SLOT).await.unwrap();
     sender.shutdown().await;
 }
