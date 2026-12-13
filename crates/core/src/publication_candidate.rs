@@ -2,7 +2,8 @@
 use super::*;
 use crate::authority_window::{Admission, AuthorityWindow};
 use veilid_core::{
-    BareSharedSecret, CryptoSystem, KeyPair, Nonce, PublicKey, SharedSecret, Signature,
+    BareSharedSecret, BareSignature, CryptoSystem, KeyPair, Nonce, PublicKey, SharedSecret,
+    Signature,
 };
 
 const CHUNK: usize = 256;
@@ -189,6 +190,33 @@ struct RegistryActivation {
 }
 
 type RegistryActivationEvidence = (String, Vec<PublicKey>, Signature);
+// Deterministic CBOR [1, bstr(24), bstr(48), bstr(64)].
+// Fixed headers allow validation before copying any untrusted field.
+fn encode_envelope(nonce: &Nonce, wrapped: &[u8], proof: &Signature) -> Vec<u8> {
+    let mut wire = vec![0x84, 1, 0x58, 24];
+    wire.extend_from_slice(nonce.as_ref());
+    wire.extend_from_slice(&[0x58, 48]);
+    wire.extend_from_slice(wrapped);
+    wire.extend_from_slice(&[0x58, 64]);
+    wire.extend_from_slice(proof.ref_value().as_ref());
+    wire
+}
+
+fn decode_envelope(wire: &[u8]) -> Option<(Nonce, &[u8], Signature)> {
+    if wire.len() != 144
+        || wire[..4] != [0x84, 1, 0x58, 24]
+        || wire[28..30] != [0x58, 48]
+        || wire[78..80] != [0x58, 64]
+    {
+        return None;
+    }
+    Some((
+        Nonce::new(&wire[4..28]),
+        &wire[30..78],
+        Signature::new(CRYPTO_KIND_VLD0, BareSignature::new(&wire[80..])),
+    ))
+}
+
 const REGISTRY_ACTIVATION: &[u8] = b"fixture-registry-activation-v1";
 
 fn registry_activation_bytes(
@@ -1011,6 +1039,25 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
     let proof = suite
         .sign(&publisher.key(), &publisher.secret(), &envelope)
         .unwrap();
+    let wire = encode_envelope(&nonce, &wrapped, &proof);
+    assert!(decode_envelope(&wire[..wire.len() - 1]).is_none());
+    let mut trailing = wire.clone();
+    trailing.push(0);
+    assert!(decode_envelope(&trailing).is_none());
+    let mut unknown_version = wire.clone();
+    unknown_version[1] = 2;
+    assert!(decode_envelope(&unknown_version).is_none());
+    let mut tampered = wire.clone();
+    tampered[30] ^= 1;
+    let (nonce, altered, proof) = decode_envelope(&tampered).unwrap();
+    let mut altered_transcript = Vec::new();
+    ciborium::into_writer(&(&context, &nonce, altered), &mut altered_transcript).unwrap();
+    assert!(!receiver_suite
+        .verify(&authority.admin, &altered_transcript, &proof)
+        .unwrap());
+    let (nonce, wrapped, proof) = decode_envelope(&wire).unwrap();
+    let mut envelope = Vec::new();
+    ciborium::into_writer(&(&context, &nonce, wrapped), &mut envelope).unwrap();
     assert!(receiver_suite
         .verify(&authority.admin, &envelope, &proof)
         .unwrap());
@@ -1022,14 +1069,14 @@ async fn offline_snapshot_exchange_and_revoked_retry() {
         )
         .unwrap();
     assert!(receiver_suite
-        .decrypt_aead(&wrapped, &nonce, &wrong, Some(&context))
+        .decrypt_aead(wrapped, &nonce, &wrong, Some(&context))
         .is_err());
     let unwrapping = receiver_suite
         .generate_shared_secret(&sender_dh.key(), &receiver_dh.secret(), &context)
         .unwrap();
     let raw = zeroize::Zeroizing::new(
         receiver_suite
-            .decrypt_aead(&wrapped, &nonce, &unwrapping, Some(&context))
+            .decrypt_aead(wrapped, &nonce, &unwrapping, Some(&context))
             .unwrap(),
     );
     assert_eq!(raw.len(), 32);

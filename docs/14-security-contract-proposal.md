@@ -117,3 +117,52 @@ The fixture keeps registry and activation evidence in separate test records
 and holds the comparison key in memory across reopen. Production activation
 still needs authenticated multi-identity roster composition, recipient
 envelopes, durable activation and freshness evidence, and a reviewed encoding.
+
+## Batch 18 envelope review
+
+The Veilid 0.5.7 VLD0 source defines a 32-byte shared secret, 24-byte
+nonce, 64-byte signature and 16-byte AEAD overhead. Its DH implementation
+rejects non-contributory shared secrets. The fixture fixes the envelope
+to deterministic CBOR `[1, bstr(24), bstr(48), bstr(64)]`, in nonce,
+ciphertext, signature order after the version. The 48-byte ciphertext
+contains the encrypted 32-byte epoch key and tag. All 144 bytes must
+match the expected layout before any field is copied or verified.
+The native and WASM exchange test exercises this decoder and checks
+truncation, trailing bytes, unknown version, tampering and wrong keys.
+
+The signature and AEAD bind fixture context including the authority,
+activation, publisher, recipient and both DH keys. Production must
+independently reconstruct that context from verified invitation,
+membership and key-possession evidence. The test supplies those
+associations in-process. The signed transcript still uses the fixture's
+typed CBOR serialization. The final specification must register its
+context fields, canonical encodings, suite/version binding, exact signed
+bytes and known-answer vectors. The review also needs a key lifetime and
+nonce budget, an explicit key-rotation policy and replay handling across
+restart. The existing independent G1 review remains open. This test
+does not enable Flutter publication or invitation acceptance.
+
+### Invitation proof and activation proposal
+
+1. The designated Space administrator signs a targeted offer with a fresh
+   random invitation identifier, Space, authority head, target identity,
+   role and expiry. The offer contains no epoch key. The recipient checks
+   the trusted Space authority and offer signature.
+2. The recipient signs acceptance over the offer digest and its approved
+   device binding, including the DH public key. Authenticate the device
+   against the target registry and verify possession of both its signing
+   and DH credentials before activation. A candidate DH challenge should
+   bind the offer digest and intended device, be single-use and expire with
+   the offer. Confirming a signature alone leaves DH possession unverified.
+3. Recheck expiry, current registry, current authority and revocation when
+   admitting. Persist invite consumption and the accepted membership
+   revision together. A retried matching acceptance returns the original
+   outcome. A competing acceptance for that identifier fails.
+4. Rotate the epoch on admission and issue the envelope from the committed
+   activation. Bind the acceptance digest and both trusted key associations
+   into the registered transcript. Reject substituted keys, cross-Space
+   replay, changed roles and obsolete authority before key release. A valid
+   receipt identifies a persisted delivery independently of DHT write
+   completion.
+
+These fields and transitions are candidates for the G1/G2/G4 review.
